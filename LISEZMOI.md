@@ -383,7 +383,9 @@ Avec [Advanced Crafting System](https://steamcommunity.com/sharedfiles/filedetai
 
 Avec [JMod](https://steamcommunity.com/sharedfiles/filedetails/?id=1919689921) installé
 (`lua/advinv/sh_jmod.lua`, `sv_jmod.lua`), et les packs d'armures faits pour lui comme
-[EFT Equipment Props + JMOD Armor](https://steamcommunity.com/sharedfiles/filedetails/?id=2804625575) :
+[EFT Equipment Props + JMOD Armor](https://steamcommunity.com/sharedfiles/filedetails/?id=2804625575) ou
+[JMOD DayZ Equipment](https://steamcommunity.com/sharedfiles/filedetails/?id=3657459629) (ses couleurs et
+camouflages, un même modèle chacun, sont gardés : porté, au sol et dans l'icône de l'emplacement) :
 
 - **ses armures sont de l'équipement de l'inventaire** : chaque casque, gilet, gilet de combat,
   sac à dos, masque à gaz, masque, lunettes de vision nocturne, lunettes et casque audio de sa liste
@@ -412,7 +414,56 @@ Avec [JMod](https://steamcommunity.com/sharedfiles/filedetails/?id=1919689921) i
   outils, trousse de soins, seau, désignateur, hache, pioche, pelles) restent des armes ordinaires ;
 - son propre inventaire (la touche de ramassage : grenades, objets) reste le sien ; avec ses cadavres
   activés (`JModCorpseStayTime`), le corps de l'inventaire prend leur place et contient ce que le
-  cadavre de JMod aurait eu (ouvert avec la touche de ramassage de JMod).
+  cadavre de JMod aurait eu : son inventaire (ouvert avec la touche de ramassage de JMod) et les
+  pièces d'armure sans case dans l'inventaire (bassin, visières, accessoires de gilet), tenues sur
+  lui comme le cadavre de JMod les tient. Quand l'inventaire garde l'équipement (`advinv_death_drop`
+  sous 3), le cadavre de JMod est fait comme d'habitude, sans les pièces que l'inventaire garde.
+  Avec Z-City, tout va sur la ragdoll de Z-City.
+
+## Z-City
+
+Avec [Z-City](https://steamcommunity.com/sharedfiles/filedetails/?id=3657285193) installé
+(`lua/advinv/sh_zcity.lua`, `sv_zcity.lua`, `cl_zcity.lua` ; écrit pour sa version 1.4.2). Ses
+systèmes (ragdolls, blessures, armures, son menu de fouille) tournent dans tous les modes de jeu,
+DarkRP compris : cela marche partout où ils sont ; son propre mode de jeu (zcity) ajoute les manches.
+
+- **ses armures sont de l'équipement de l'inventaire** : chaque gilet, casque, masque, lunettes de
+  vision nocturne et casque audio qui peut être posé au sol est un objet (emplacements gilet,
+  casque, masque à gaz, JVN et radio). Z-City protège toujours, l'use, le dessine et donne ses
+  effets (surimpressions, voix du masque) ; l'objet garde sa matière, sa teinte, son déguisement et
+  son usure. Mis par Z-City (son armure utilisée, l'équipement d'une manche, pris avec son menu de
+  fouille), il va dans son emplacement (ce que l'emplacement tenait est rangé, sinon posé) ; posé
+  par Z-City (son menu d'équipement), son entité est l'objet. Deux pièces sur la même partie du
+  corps sont refusées. Les armures de classe (Combine, HEV) restent à Z-City. Son équipement plus
+  récent (les gilets et casques `ent_new_armor_*`, sa vision nocturne) est de l'équipement de la
+  même façon : l'inventaire crée et retire l'entité portée ; les pièces des membres seuls restent à
+  Z-City. Ses vêtements (vestes, pantalons, chaussures, son sac décoratif) sont l'apparence du
+  playermodel, pas de l'équipement : ils restent à Z-City, portés et fouillés avec ses menus ;
+- **corps** : le ragdoll de Z-City est le corps. L'arme en main reste dans sa main (l'objet, posé
+  là), le reste de l'inventaire est sur le corps comme sans Z-City (ouvert avec Utiliser) ; Z-City
+  y dessine son armure et son menu de fouille (clic droit + Utiliser) montre toujours ce qui est à
+  Z-City. Ses ragdolls restent tant que Z-City les garde. À terre, l'équipement d'un joueur est
+  dessiné sur son ragdoll ; se relever ne change rien à l'inventaire ;
+- **munitions** : dans son mode de jeu, ce que Z-City donne en réserve (équipements, ses boîtes de
+  munitions, son menu de fouille, un chargeur vidé) devient des boîtes de munitions ; recharger prend
+  dans les boîtes (dans un autre mode de jeu, la règle habituelle de l'inventaire reste). Les grenades
+  HL2 restent l'arme grenade de Z-City. Ses
+  armes prises au sol ou avec son menu de fouille deviennent des armes de l'inventaire (armes
+  longues et armes de mêlée lourdes en arme principale, les autres en secondaire), avec leurs
+  accessoires ; ses soins gardent leurs charges. Les armes données par le code (équipement d'une
+  manche, classes) restent des armes ordinaires, comme partout ;
+- **manches** (mode zcity) : `advinv_zcity_round_reset 1` (par défaut) vide tous les inventaires au
+  début d'une manche, quand Z-City donne ses équipements ; les armes de l'inventaire sont rendues à
+  chaque apparition (le mode n'a pas de PlayerLoadout) ; ses armures données à une manche vont dans
+  les emplacements (sauf si le modèle de joueur a les siennes, comme le bonnet et le gilet de ses
+  rebelles : elles restent alors à Z-City), ses munitions deviennent des boîtes, ses armes restent des armes ordinaires ;
+- **mode coop** : l'inventaire passe à la carte suivante avec la sauvegarde de Z-City (enregistré
+  quand Z-City enregistre le joueur en fin de carte, chargé quand il lui rend ses affaires ; Z-City
+  ne rend alors que ce que l'inventaire ne contient pas). Un serveur avec un système de personnages
+  garde sa propre sauvegarde des inventaires ; Z-City ne rend toujours rien en double ;
+- le menu Q de Z-City reçoit « Inventaire » et la touche qui l'ouvre (`advinv_keys` : ses serveurs
+  réservent le menu de spawn aux admins). Z-City ralentit déjà les joueurs selon ce qu'ils portent :
+  laisser `advinv_load_slowdown` désactivé.
 
 ## Addons du Workshop compatibles
 

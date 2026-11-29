@@ -31,7 +31,10 @@ function I.SetupItemModel(ent, t, worn)
     for _, i in ipairs(t.ModelHiddenMaterials or {}) do ent:SetSubMaterial(i, I.NODRAW_MATERIAL) end
     -- shadows are drawn with a material of their own: the hidden body would cast one
     if t.ModelHiddenMaterials then ent:DrawShadow(false) end
-    I.HideMissingMaterials(ent)
+    -- one model in several looks (JMod DayZ Equipment: eleven boonie hats on one model): its material
+    if isstring(t.ItemMaterial) and t.ItemMaterial ~= "" then ent:SetMaterial(t.ItemMaterial) end
+    -- (a model painted whole by its material has none of its own: Z-City's pieces; not hidden)
+    if not t.ItemMaterialWhole then I.HideMissingMaterials(ent) end
 end
 
 -- Parts of a gear model whose material isn't there are hidden, not drawn magenta: the Star Wars helmet

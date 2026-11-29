@@ -177,6 +177,7 @@ if ACS() and I.ACSActive then install() end -- (a reload)
 -- First spawn: (no character system) his saved balance as bags, after the inventory's reset; any
 -- spawn: what he was owed while dead.
 hook.Add("PlayerSpawn", "AdvInv_ACS", function(ply)
+    if I.SpawnKeepsLife and I.SpawnKeepsLife(ply) then return end -- (standing up: sh_zcity.lua)
     if not I.ACSActive or ply.AdvInvACSPending then return end
     local first = not ply.AdvInvACSReady
     if not first and not ply.AdvInvACSOwed then return end

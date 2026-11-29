@@ -13,6 +13,9 @@ function ENT:createCSModel(target)
     local modelPath = self:getGearModelPath()
     local model = ClientsideModel(modelPath)
     AdvInv.SetupItemModel(model, self, true) -- gear drawn from a playermodel: its worn look
+    -- (the wearer's variant of it: Z-City's pieces, sh_zcity.lua)
+    if self.WornMaterial then model:SetMaterial(self.WornMaterial(target) or "") end
+    if self.WornSkin then model:SetSkin(self.WornSkin(target) or 0) end
     AdvInv.MountGearModel(model, target, self.Attach, self.BodyFit, self.ClassName)
 
     return model

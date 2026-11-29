@@ -11,8 +11,8 @@ local I = AdvInv
 I.ACS_CLASS = "advinv_acs_resources"
 I.ACS_AMMO = "advinv_acs_resources"
 
-hook.Add("Initialize", "AdvInv_ACS", function()
-    if not istable(AdvancedCraftingSystem) then return end
+local function register()
+    if I.ACSActive or not istable(AdvancedCraftingSystem) then return end
     I.ACSActive = true
     -- (an ammo type: the inventory's boxes count, split, stack and save it like rounds)
     game.AddAmmoType({ name = I.ACS_AMMO, dmgtype = DMG_GENERIC, tracer = TRACER_NONE, maxcarry = 999999 })
@@ -21,4 +21,7 @@ hook.Add("Initialize", "AdvInv_ACS", function()
     I.Items[I.ACS_CLASS] = true
     local stored = scripted_ents.GetStored(I.ACS_CLASS)
     if stored and stored.t then stored.t.Spawnable = true end
-end)
+end
+hook.Add("PostGamemodeLoaded", "AdvInv_ACS", register) -- (before Initialize: its ammo type is made in time)
+hook.Add("Initialize", "AdvInv_ACS", register)
+hook.Add("AdvInv_RegisterItems", "AdvInv_ACS", register) -- (its Initialize hook stopped by another addon's)

@@ -28,6 +28,7 @@ hook.Add(
 )
 
 hook.Add("PlayerSpawn", "AdvInv_Gear_PlayerSpawn", function(ply)
+    if AdvInv.SpawnKeepsLife and AdvInv.SpawnKeepsLife(ply) then return end -- (standing up: sh_zcity.lua)
     -- Player is not alive right away and there is no better hook
     -- PlayerSetModel does not work either
     timer.Simple(3, function()

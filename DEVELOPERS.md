@@ -533,6 +533,42 @@ end
   magazines mirror the reserve (the boxes), and what the base takes from them or puts back goes
   through the reserve (`RemoveAmmo`, `AdvInv.GiveRounds`).
 
+## Another addon's inventory and bodies: Z-City as the example
+
+`lua/advinv/sh_zcity.lua`, `sv_zcity.lua`, `cl_zcity.lua` bridge an addon that has its own armour,
+ragdolls and loot menu (Z-City's "homigrad" systems, loaded in every gamemode); `tests/offline/zcity_bridge.py`
+plays its flows offline (both hook orders of every death). What it uses, for another such addon:
+
+- **Gear worn through the other addon**: items registered on `Initialize` and on `AdvInv_RegisterItems`
+  (Z-City's own `Initialize` hook returns a value and stops the ones after it in its gamemode), worn
+  in `AdvInv_GearEquipped`, taken off in `AdvInv_GearTakenOff` (its state into `item.x`), forgotten
+  in `AdvInv_SlotsReset`; the addon's own equip / drop functions are wrapped, keeping the raw ones
+  on its table so a reload wraps them again. `ENT.HideWhenWorn(owner)` leaves the drawing to it.
+- **Its ragdoll as the body**: `AdvInv.MakeBody(ply, dmginfo, rag)` uses `rag` instead of making
+  one (left as it is when nothing goes on it, never removed by the loot time or the body limit).
+  When the order of the two addons' death hooks matters, return early from the inventory's
+  DoPlayerDeath (`AdvInv.ZCityDeath` there) and make the body in PostPlayerDeath, when both have run.
+  `AdvInv_BodySlotCleared(body, cat, item)` (server) runs when an item leaves a body's slot.
+- **A weapon dropped by the other addon's death code**: `PlayerDroppedWeapon` records whose slot it
+  left this tick; `AdvInv.WeaponFellAtDeath(ply, cat, keep)` frees the slot (the weapon lying there
+  is the item) or removes it (`keep`: it stays his).
+- **A "spawn" that continues the same life** (getting up from a ragdoll): every inventory
+  PlayerSpawn hook returns at once when `AdvInv.SpawnKeepsLife(ply)` is true.
+- **Gear that is an entity** (Z-City's newer equipment: the worn piece is the entity, parented to
+  its wearer): the item makes the entity and has it worn when equipped, takes it off and removes it
+  when taken off; the addon's own `Wear`/`Unwear` are wrapped on the base's stored table (entities
+  made afterwards get them) to follow what the addon does itself, and its move to the death ragdoll
+  (`noChange`) is left to it.
+- **Another addon's save between maps** (Z-City's coop): wrap its save and restore; save the
+  inventory under an owner key of your own when no character system does (`AdvInv.Save`,
+  `AdvInv.Load`, `AdvInv.Record`), and give the addon a filtered copy of its data so it doesn't give
+  back what the inventory holds.
+- **Its reserve gains** become boxes in its own gamemode (`sv_containers.lua` PlayerAmmoChanged,
+  `AdvInv.ZC.Gamemode()`; elsewhere a loadout's rounds would become boxes to give away); its loot menu's
+  weapon take goes into the inventory (`AdvInv.ZCityLootTake`, called from PlayerCanPickupWeapon).
+- Client: `AdvInv.GearHiddenOn(model, owner)` hides a worn model for a camera inside its wearer;
+  `AdvInv.WeaponDrawnElsewhere(owner, class)` leaves a weapon's drawing on the body to its base.
+
 ## Storage entities
 
 Any entity can have the "Storage" container: set `ENT.AdvInvStorage = true` (or
@@ -648,6 +684,7 @@ them: use `Equip` / `TakeOff`.
 | Hook | Realm | Arguments | Return |
 |---|---|---|---|
 | `AdvInv_ItemsInitialized` | shared | | after the ID tables are built |
+| `AdvInv_RegisterItems` | shared | | register items made from another addon's tables now (before the IDs are built; also do it on `Initialize`, which another addon's hook can stop) |
 | `AdvInv_OwnerID` | server | ply | owner of the inventory he carries (saving) |
 | `AdvInv_ShouldAutoInit` | server | ply | `false`: no reset (first spawn, after a death that emptied him) |
 | `AdvInv_CanPickup` | server | ply, ent | `false`: Use / the pickup key doesn't take it |
@@ -664,6 +701,7 @@ them: use `Equip` / `TakeOff`.
 | `AdvInv_GearEquipped` | server | ply, cat, item | gear was put in its slot (`item.x`: the state kept with it) |
 | `AdvInv_GearTakenOff` | server | ply, cat, item | gear is leaving its slot (still worn): write its state into `item.x` |
 | `AdvInv_SlotsReset` | server | ply | the whole inventory is about to be emptied (a character loaded, a reset): what is worn is still in its slot |
+| `AdvInv_BodySlotCleared` | server | body, cat, item | an item left a body's slot (taken) |
 | `AdvInv_WeaponData` | server | wep | attachments as a string |
 | `AdvInv_ApplyWeaponData` | server | wep, data | `true` when applied |
 | `CanSearchInventory` | shared | searcher, target | `false` to forbid, `true` to allow |

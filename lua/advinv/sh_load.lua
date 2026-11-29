@@ -32,6 +32,7 @@ function I.SpeedFactor(ply)
 end
 
 hook.Add("SetupMove", "AdvInv_Load", function(ply, mv)
+    if I.ZC and I.ZC.Active() then return end -- (Z-City sets the speed itself: through its own, sh_zcity.lua)
     local factor = I.SpeedFactor(ply)
     if factor >= 1 then return end
     mv:SetMaxClientSpeed(mv:GetMaxClientSpeed() * factor)

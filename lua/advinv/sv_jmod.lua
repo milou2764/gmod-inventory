@@ -138,7 +138,16 @@ local function wear(ply, cat)
     local e = ply.EZarmor.items[newID]
     if isnumber(s.d) then e.dur = s.d end
     if istable(s.c) then e.chrg = table.Copy(s.c) end
-    if istable(s.k) then e.col = Color(s.k[1] or 128, s.k[2] or 128, s.k[3] or 128) end
+    -- its colour: the one it had; a fresh piece the one its JMod entity has (its clr, else none: white),
+    -- not JMod's grey for a piece put on by name (drawn at half brightness). A piece whose colour can't
+    -- be chosen (clrForced: DayZ, EFT) always has that one (items saved grey before are repaired).
+    local info = J.ArmorTable and J.ArmorTable[name]
+    local clr = info and istable(info.clr) and info.clr
+    if istable(s.k) and not (info and info.clrForced) then
+        e.col = Color(s.k[1] or 255, s.k[2] or 255, s.k[3] or 255)
+    else
+        e.col = clr and Color(clr.r or 255, clr.g or 255, clr.b or 255) or Color(255, 255, 255)
+    end
     if isstring(s.i) and s.i ~= newID and not ply.EZarmor.items[s.i] then
         ply.EZarmor.items[newID] = nil
         e.id = s.i
@@ -616,6 +625,7 @@ hook.Add("InitPostEntity", "AdvInv_JMod", install)
 if JM() and JB then install() end -- (a reload)
 
 hook.Add("PlayerSpawn", "AdvInv_JMod", function(ply)
+    if I.SpawnKeepsLife and I.SpawnKeepsLife(ply) then return end -- (standing up: sh_zcity.lua)
     if not I.JModActive then return end
     timer.Simple(1, function()
         if not (IsValid(ply) and ply:Alive()) then return end
@@ -626,9 +636,19 @@ end)
 
 -- Death: what the bags hold is the inventory's to leave on the body (or keep): JMod's copy is
 -- emptied before its own death hooks (a drop or its corpse would make them twice)
+-- The pieces worn through the inventory leave JMod's list now, their state in their items (JMod
+-- forgets every piece after the death anyway): its corpse, when a server has them, copies the pieces
+-- it finds on the dead, and those are items, on the body or still his (twice).
 local function died(ply)
     if not I.JModActive then return end
     JB.RefreshState(ply)
+    local items = istable(ply.EZarmor) and ply.EZarmor.items
+    if istable(items) then
+        for cat in pairs(I.GearCat) do
+            local name, _, id = slotPiece(ply, cat)
+            if name and id then items[id] = nil end
+        end
+    end
     ply.AdvInvJModResReady = nil
     snap[ply] = nil
     if istable(ply.JModInv) then ply.JModInv.EZresources = {} end
@@ -647,23 +667,88 @@ timer.Create("AdvInv_JMod", 2, 0, function()
     end
 end)
 
--- Its corpse: ours instead, with its inventory in it.
+--[[
+    Its corpse (JModCorpseStayTime above 0): ours instead, with what its corpse would have had: its
+    inventory, and the pieces only JMod has (no inventory slot) where its corpse holds them. Its
+    corpse is held off while the dead player's things go to a body of ours: in the same tick, its
+    PlayerDeath hook runs after DoPlayerDeath. With Z-City the body is made later, in PostPlayerDeath,
+    on Z-City's ragdoll, which JMod's corpse would remove (and the items on it): held off as soon as
+    Z-City's death begins (JB.HoldForLaterBody, sv_zcity.lua), JMod's pieces noted then (JMod forgets
+    them in its PostPlayerDeath).
+--]]
 local corpseHeld -- JMod's settings while we hold its corpses off (until the next tick)
-hook.Add("AdvInv_DeathBody", "AdvInv_JMod", function(ply, body)
+
+-- -> true when JMod makes corpses (held off for this tick now)
+local function holdCorpse()
+    if corpseHeld then return true end
     local J = JM()
     local qol = J and J.Config and J.Config.QoL
-    if not (qol and IsValid(body)) then return end
-    local stay = corpseHeld and corpseHeld.stay or tonumber(qol.JModCorpseStayTime) or 0
-    if stay <= 0 then return end
-    -- (its PlayerDeath hook runs after this one, in the same tick: no corpse of its own this time;
-    -- another death in the same tick finds the settings already held)
-    if not corpseHeld then
-        corpseHeld = { stay = qol.JModCorpseStayTime, drop = qol.JModInvDropOnDeath }
-        qol.JModCorpseStayTime, qol.JModInvDropOnDeath = 0, false
-        timer.Simple(0, function()
-            qol.JModCorpseStayTime, qol.JModInvDropOnDeath = corpseHeld.stay, corpseHeld.drop
-            corpseHeld = nil
-        end)
+    if not (qol and (tonumber(qol.JModCorpseStayTime) or 0) > 0) then return false end
+    corpseHeld = { stay = qol.JModCorpseStayTime, drop = qol.JModInvDropOnDeath }
+    qol.JModCorpseStayTime, qol.JModInvDropOnDeath = 0, false
+    timer.Simple(0, function()
+        qol.JModCorpseStayTime, qol.JModInvDropOnDeath = corpseHeld.stay, corpseHeld.drop
+        corpseHeld = nil
+    end)
+    return true
+end
+
+-- ply's pieces only JMod has (id -> entry): not in his slots, nor on body
+local function onlyJMod(ply, body)
+    local J = JM()
+    local worn = istable(ply.EZarmor) and ply.EZarmor.items
+    local out = {}
+    if not (J and istable(worn) and istable(J.ArmorTable)) then return out end
+    local onBody = {}
+    for _, it in pairs(IsValid(body) and body.AdvInvSlots or {}) do
+        local class = istable(it) and I.IDClass[it.id]
+        if class and JB.ByClass[class] then onBody[JB.ByClass[class]] = true end
+    end
+    for id, e in pairs(worn) do
+        local info = istable(e) and J.ArmorTable[e.name]
+        if info and isstring(info.ent) and not onBody[e.name] and not JB.WornAsItem(ply, e.name) then
+            out[id] = table.Copy(e)
+        end
+    end
+    return out
+end
+
+function JB.HoldForLaterBody(ply)
+    if not I.JModActive then return end
+    if holdCorpse() then ply.AdvInvJModOnly = onlyJMod(ply) end
+end
+
+-- What JMod's corpse would have had, on body (a ragdoll): the pieces (held on it as its corpse
+-- holds them) and the inventory. They leave the dead player.
+function JB.LeaveOnBody(ply, body)
+    local J = JM()
+    if not (J and IsValid(body)) then return end
+    local pieces = ply.AdvInvJModOnly or onlyJMod(ply, body)
+    ply.AdvInvJModOnly = nil
+    local worn = istable(ply.EZarmor) and ply.EZarmor.items or {}
+    for id, e in pairs(pieces) do
+        worn[id] = nil
+        local info = J.ArmorTable[e.name]
+        local piece = ents.Create(info.ent)
+        if IsValid(piece) then
+            local bone = not info.plymdl and isstring(info.bon) and body:LookupBone(info.bon)
+            local pos, ang = body:GetPos(), body:GetAngles()
+            if bone then
+                local m = body:GetBoneMatrix(bone)
+                if m then pos, ang = m:GetTranslation(), m:GetAngles() end
+            end
+            piece:SetPos(pos)
+            piece:SetAngles(ang)
+            piece:SetCollisionGroup(COLLISION_GROUP_INTERACTIVE_DEBRIS)
+            piece:Spawn()
+            piece:Activate()
+            piece.Durability = e.dur or piece.Durability
+            if istable(e.chrg) then piece.ArmorCharges = table.Copy(e.chrg) end
+            piece.EZID = id
+            if istable(e.col) then piece:SetColor(Color(e.col.r or 255, e.col.g or 255, e.col.b or 255)) end
+            local phys = bone and body:TranslateBoneToPhysBone(bone)
+            if phys and phys >= 0 then constraint.Weld(piece, body, 0, phys, 0, true) end
+        end
     end
     local inv = ply.JModInv
     if not (inv and isfunction(J.AddToInventory) and isfunction(J.RemoveFromInventory)) then return end
@@ -675,4 +760,9 @@ hook.Add("AdvInv_DeathBody", "AdvInv_JMod", function(ply, body)
         local removed = J.RemoveFromInventory(ply, v.ent, body:GetPos(), false, true)
         if IsValid(removed) then J.AddToInventory(body, removed) end
     end
+end
+
+hook.Add("AdvInv_DeathBody", "AdvInv_JMod", function(ply, body)
+    if not (I.JModActive and IsValid(body)) then return end
+    if holdCorpse() then JB.LeaveOnBody(ply, body) end
 end)

@@ -93,6 +93,10 @@ end
 -- Builds the session numbers once every addon has registered its items.
 local function AdvInv_InitItems()
     tableCache = {}
+    -- items the bridges make from other addons' tables (sh_jmod.lua, sh_acs.lua, sh_zcity.lua): made
+    -- now if their Initialize hook didn't run (one addon's Initialize hook returning a value stops
+    -- the others: Z-City's LoadMapPoints does in its gamemode)
+    hook.Run("AdvInv_RegisterItems")
     -- the older registration, AdvInv.ClassID[class] = number: the item, and how older saves name it
     for class, id in pairs(AdvInv.ClassID) do
         if validLegacy(id) and AdvInv.LegacyID[class] == nil then AdvInv.LegacyID[class] = id end

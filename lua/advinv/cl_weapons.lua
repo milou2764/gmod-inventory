@@ -588,7 +588,11 @@ end
 
 local function heldInHands(owner)
     local held = heldClass(owner)
-    return function(_, info) return held ~= nil and info.weaponClass == held end
+    return function(_, info)
+        if held ~= nil and info.weaponClass == held then return true end
+        -- drawn on the body by another addon already (Z-City draws its own weapons: cl_zcity.lua)
+        return I.WeaponDrawnElsewhere ~= nil and info.weaponClass ~= nil and I.WeaponDrawnElsewhere(owner, info.weaponClass)
+    end
 end
 
 -- Drawn with the player: hidden with the player (out of view, invisible), and also when dead, in

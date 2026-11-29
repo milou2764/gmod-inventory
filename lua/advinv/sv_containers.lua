@@ -309,6 +309,15 @@ hook.Add("PlayerAmmoChanged", "AdvInv_Ammo", function(ply, ammoID, oldCount, new
         local g = gainAllowed[ply]
         if g and g.tick >= engine.TickCount() and sameAmmo(g.ammo, ammo) then
             I.GiveRounds(ply, ammo, newCount - oldCount)
+        elseif I.ZC and I.ZC.Gamemode() and string.lower(ammo) ~= "grenade" and I.AmmoBoxFor(ammo) then
+            -- Z-City's gamemode hands munitions out as the reserve (its rounds' loadouts, ammo boxes,
+            -- loot menu, a magazine unloaded; the inventory gives its weapons without any): they
+            -- become boxes, and the reserve follows the boxes from now on (what had no room lies at
+            -- his feet: not in the reserve too). (Its HL2 grenade rounds become its own grenade.)
+            ply.AdvInvAmmoTypes = ply.AdvInvAmmoTypes or {}
+            ply.AdvInvAmmoTypes[string.lower(ammo)] = ammo
+            I.GiveRounds(ply, ammo, newCount - oldCount)
+            I.MarkDirty(ply, "Uniform")
         else
             -- rounds from nowhere (another addon's GiveAmmo, a weapon's default reserve): the next
             -- sync takes them back now, not at some later inventory change (they could be fired or
@@ -1209,6 +1218,7 @@ end)
 
 -- Réapparition : réserve de munitions et contenu renvoyés.
 hook.Add("PlayerSpawn", "AdvInv_Resync", function(ply)
+    if I.SpawnKeepsLife and I.SpawnKeepsLife(ply) then return end -- (standing up: sh_zcity.lua)
     timer.Simple(0, function()
         if IsValid(ply) then I.MarkAllDirty(ply) end
     end)

@@ -301,6 +301,8 @@ end
 -- Walking over a weapon or whitelisted item lying in the world does not take it.
 hook.Add("PlayerCanPickupWeapon", "AdvInv_WorldWeapons", function(ply, wep)
     if not pickWeapons:GetBool() or beingGiven(wep, ply) then return end
+    -- taken with Z-City's loot menu: into the inventory (sv_zcity.lua); else it falls at his feet
+    if I.ZCityLootTake and I.ZCityLootTake(ply, wep) then return false end
     if I.GenericItemFromEntity(wep, true) then return false end
 end)
 

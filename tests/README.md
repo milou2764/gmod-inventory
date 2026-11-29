@@ -14,6 +14,24 @@ Lua code with stubs:
 | `offline/carry_rules.py` | carry mode rules: zones, gear blocking zones, the planner, refusals |
 | `offline/languages.py` | every language has the keys and placeholders of English |
 
+## GLuaTest (in the real engine, no game window)
+
+`ingame/*.lua` are [GLuaTest](https://github.com/CFC-Servers/GLuaTest) files, run on a dedicated
+DarkRP server with GLuaTest and the addon installed. Prefer them to checks in the game: they run in
+seconds and can be run again after every change. Cases about another addon are skipped when that
+addon isn't installed on the server.
+
+| File | Checks |
+|---|---|
+| `ingame/jmod_dayz.lua` | JMod + JMOD DayZ Equipment: every DayZ piece put on, worn by JMod at its own colour, its state kept off and on, storage, ground item; JMod's own Use; deaths with JMod's corpses off and on, gear on the body or kept, nothing twice |
+| `ingame/zcity.lua` | Z-City's systems (any gamemode but its own): every old piece and every newer piece put on, worn once, its wear kept, Z-City's own drop and pickup; deaths (on the body, kept), looted with the inventory's window and Z-City's menu; guns at a death; knocked down and standing up (a rifle on Z-City's sling back in its slot), looted while knocked out with Z-City's menu (gear and guns); silent death; class armour; a piece Z-City puts over another; the inventory emptied while alive; Z-City's forced drop; parts already covered refused; attachments and medicine charges; munitions at a death in each mode; saved and loaded again with their wear; killed while knocked down; a death in mode 2; leaving the server (Z-City kills him: the gear exists once); material, skin and a mask's disguise kept; the load slowdown |
+| `ingame/zcity_gamemode.lua` | Z-City's gamemode: its pieces are items, rounds empty inventories (or not, `advinv_zcity_round_reset 0`), weapons given back at the spawn, munitions handed out become boxes, coop saves across a map change |
+
+Z-City needs its content (Workshop 3657294321) on the server for its models.
+
+To run them: put the folder in a test addon's `lua/tests/` (for instance as a link) and run
+`gluatest_run_tests` in the server console (`gluatest_server_enable 1` also runs them at startup).
+
 ## On a server (bots)
 
 `server/*.lua` run on a dedicated server: **DarkRP on gm_construct**, with the addon installed

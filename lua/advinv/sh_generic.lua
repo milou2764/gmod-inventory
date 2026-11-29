@@ -172,6 +172,10 @@ local function guessCategory(class, swep)
         or (hold == "rpg" and clip < 1) then
         return "RocketLauncher"
     end
+    -- Z-City's weapons (homigrad_base): their own inventory category, 1 a long gun, 6 a heavy melee
+    -- weapon (2 a sidearm, 3 a knife, 4 and 5 a traitor's: small)
+    local zc = swep and tonumber(swep.weaponInvCategory)
+    if zc then return (zc == 1 or zc == 6) and "PrimaryWep" or "SecondaryWep" end
     -- (not SWEP.Slot in general: many weapons set it on the client only, the server would guess
     -- another slot; ARC9's and Sandstorm SWEPs' weapons declare it with the rest: 0 and 1 are hand
     -- weapons. A Sandstorm pistol may have a rifle's hold type: Ready or Not's MP17)

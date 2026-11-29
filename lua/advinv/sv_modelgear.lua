@@ -85,6 +85,7 @@ end)
 -- A spawn chooses the bodygroups anew (playermodel, job): what was changed goes back first, then the
 -- gear worn asks again once the playermodel is set.
 hook.Add("PlayerSpawn", "AdvInv_ModelGear", function(ply)
+    if I.SpawnKeepsLife and I.SpawnKeepsLife(ply) then return end -- (standing up: sh_zcity.lua)
     local own = ply.AdvInvOwnBodygroups
     if own and own.model == string.lower(ply:GetModel() or "") then
         for k, v in pairs(own) do

@@ -358,7 +358,9 @@ Nothing changes when it is not installed.
 
 With [JMod](https://steamcommunity.com/sharedfiles/filedetails/?id=1919689921) installed
 (`lua/advinv/sh_jmod.lua`, `sv_jmod.lua`), and the armour packs made for it such as
-[EFT Equipment Props + JMOD Armor](https://steamcommunity.com/sharedfiles/filedetails/?id=2804625575):
+[EFT Equipment Props + JMOD Armor](https://steamcommunity.com/sharedfiles/filedetails/?id=2804625575) or
+[JMOD DayZ Equipment](https://steamcommunity.com/sharedfiles/filedetails/?id=3657459629) (its colours
+and camos, one model each, are kept: worn, on the ground and in the slot's icon):
 
 - **its armour is inventory gear**: every helmet, vest, chest rig, backpack, gas mask, mask,
   goggles, glasses and headset of JMod's armour list (305 with the EFT pack) is an item, worn in
@@ -383,7 +385,52 @@ With [JMod](https://steamcommunity.com/sharedfiles/filedetails/?id=1919689921) i
   pickaxe, shovel, spade) stay ordinary weapons;
 - its own inventory (the grab key: grenades, items) stays its own; with its corpses on
   (`JModCorpseStayTime`), the inventory's body takes their place and holds what JMod's corpse
-  would have (opened with JMod's grab key).
+  would have: its inventory (opened with JMod's grab key) and the armour pieces that have no
+  inventory slot (pelvis, visors, vest attachments), held on it as JMod's corpse holds them. When
+  the inventory keeps the gear (`advinv_death_drop` below 3), JMod's corpse is made as usual, without
+  the pieces the inventory keeps. With Z-City, all of it goes to Z-City's ragdoll.
+
+## Z-City
+
+With [Z-City](https://steamcommunity.com/sharedfiles/filedetails/?id=3657285193) installed
+(`lua/advinv/sh_zcity.lua`, `sv_zcity.lua`, `cl_zcity.lua`; written against its release 1.4.2).
+Its systems (ragdolls, wounds, armour, its loot menu) run in every gamemode, DarkRP included, so
+this works wherever they do; its own gamemode (zcity) adds the rounds.
+
+- **its armour is inventory gear**: every vest, helmet, mask, night-vision goggles and headset that
+  can lie on the ground is an item (vest, helmet, gas mask, NVG and radio slots). Z-City still
+  protects, wears it down, draws it and gives its effects (overlays, mask voice); the item keeps
+  its material, skin, disguise and wear. Put on by Z-City (its armour used, a round's loadout,
+  taken with its loot menu), it goes into its slot (what the slot held is stored, else dropped);
+  dropped by Z-City (its equipment menu), its entity is the item. Two pieces on the same part of
+  the body are refused. Class armour (Combine, HEV) stays Z-City's. Its newer equipment (the
+  `ent_new_armor_*` vests and helmets, its night vision) is gear the same way: the inventory makes
+  and removes the worn entity; pieces for the limbs only stay Z-City's. Its clothes (jackets,
+  trousers, boots, its cosmetic backpack) are the look of the playermodel, not gear: they stay
+  Z-City's, worn and looted with its own menus;
+- **bodies**: Z-City's ragdoll is the body. The weapon in the hands stays in its hand (the item,
+  lying there), the rest of the inventory is on the body as without Z-City (opened with Use);
+  Z-City draws its armour on it and its loot menu (right click + Use) still shows what is Z-City's
+  own. Its ragdolls stay as long as Z-City keeps them. Knocked down, a player's gear is drawn on
+  his ragdoll; standing up changes nothing in the inventory;
+- **munitions**: in its gamemode, what Z-City gives as reserve (loadouts, its ammo boxes, its loot
+  menu, a magazine unloaded) becomes ammo boxes; reloading takes from the boxes (in another gamemode
+  the inventory's usual rule stays). HL2 grenades stay Z-City's own grenade weapon. Its weapons taken from the world
+  or with its loot menu become inventory weapons (long guns and heavy melee weapons in the primary
+  slot, the others in the secondary), with their attachments; its medicine keeps its charges.
+  Weapons given by code (round loadouts, classes) stay ordinary weapons, as everywhere;
+- **rounds** (zcity gamemode): `advinv_zcity_round_reset 1` (default) empties every inventory at
+  the start of a round, when Z-City gives its loadouts (its armour goes into the slots, unless the
+  playermodel has its own, as its rebels' beanie and vest: then it stays Z-City's; its
+  munitions become boxes, its weapons stay ordinary weapons); the inventory's weapons are given
+  back at each spawn (the gamemode has no PlayerLoadout);
+- **coop mode**: the inventory goes to the next map with Z-City's own save (saved when Z-City saves
+  the player at the end of a map, loaded when it gives his things back; Z-City then gives back
+  only what the inventory doesn't hold). A server with a character system keeps saving inventories
+  its own way; Z-City still doesn't give anything twice;
+- Z-City's Q menu gets "Inventory" and the key that opens it (`advinv_keys`: its servers keep the
+  spawn menu to admins). Z-City already slows players down by what they carry: leave
+  `advinv_load_slowdown` off there.
 
 ## Compatible Workshop addons
 

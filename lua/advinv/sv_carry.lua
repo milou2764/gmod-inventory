@@ -105,5 +105,6 @@ function I.RequestCarryMode(ply, cat, mode)
 end
 
 hook.Add("PlayerSpawn", "AdvInv_CarryValidate", function(ply)
+    if I.SpawnKeepsLife and I.SpawnKeepsLife(ply) then return end -- (standing up: sh_zcity.lua)
     timer.Simple(0, function() I.ValidateCarry(ply, false) end)
 end)

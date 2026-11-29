@@ -103,7 +103,9 @@ end
 
 -- Empties a slot of the body (the item was taken).
 function I.BodyClear(body, cat)
+    local item = body.AdvInvSlots[cat]
     body.AdvInvSlots[cat] = nil
+    if item then hook.Run("AdvInv_BodySlotCleared", body, cat, item) end -- (sv_zcity.lua: off its ragdoll too)
     if AdvInv.GearCat[cat] then
         if cat == "Vest" or cat == "Rucksack" then I.Set(body, cat, {}) end
         body:SetNWInt(cat .. "Armor", 0)
@@ -183,7 +185,8 @@ end
 local function removeOldest()
     local list = {}
     for b in pairs(I.Bodies) do
-        if IsValid(b) then list[#list + 1] = b else I.Bodies[b] = nil end
+        -- (another addon's ragdoll used as the body stays as long as that addon keeps it: Z-City's)
+        if not IsValid(b) then I.Bodies[b] = nil elseif not b.AdvInvForeign then list[#list + 1] = b end
     end
     local empty = {}
     for _, b in ipairs(list) do empty[b] = I.BodyEmpty(b) end
@@ -195,7 +198,9 @@ local function removeOldest()
 end
 
 -- ply's body with his things. -> the body, or nil (nothing left on it: no body of ours).
-function I.MakeBody(ply, dmginfo)
+-- rag: a ragdoll another addon made of him (Z-City's: sv_zcity.lua), the body instead of ours; left
+-- as it is when nothing goes on it.
+function I.MakeBody(ply, dmginfo, rag)
     -- a grenade thrown just before: counted now, before the body takes the items (else, this hook
     -- running before the grenades' one, the thrown grenade stayed an item on the body)
     if I.ReconcileGrenades and ply.AdvInvGrenades then I.ReconcileGrenades(ply, true) end
@@ -218,13 +223,18 @@ function I.MakeBody(ply, dmginfo)
     -- what stays on the player is his at the next spawn: only an emptied player is reset
     -- (sv_inventory.lua)
     if mode <= 0 or hook.Run("AdvInv_DeathDrop", ply) == false then return end
-    local body = makeRagdoll(ply, dmginfo)
+    local own = not IsValid(rag)
+    local body = own and makeRagdoll(ply, dmginfo) or rag
     if not IsValid(body) then return end
+    if not own then
+        body.AdvInvOwnBodygroups = ply.AdvInvOwnBodygroups and table.Copy(ply.AdvInvOwnBodygroups) or nil
+    end
     body:SetNWBool("AdvInvBody", true)
     body:SetNWString("AdvInvBodyName", showName:GetBool() and ply:Nick() or "")
     body.AdvInvBorn = CurTime()
     ply.AdvInvLastBody = body -- (a grenade another addon drops at the same death: sv_grenades.lua)
-    if lootTime:GetFloat() > 0 then body.AdvInvExpire = CurTime() + lootTime:GetFloat() end
+    body.AdvInvForeign = not own or nil
+    if own and lootTime:GetFloat() > 0 then body.AdvInvExpire = CurTime() + lootTime:GetFloat() end
     transfer(ply, body, mode)
     if mode >= 3 then ply.AdvInvResetNextSpawn = true end
     -- the database must not keep a copy of what left him (on the body, or the weapon that fell from
@@ -232,7 +242,12 @@ function I.MakeBody(ply, dmginfo)
     local cid = I.GetOwnerID(ply)
     if cid then I.Save(ply, cid) end
     if I.BodyEmpty(body) then -- nothing on it: the gamemode's ragdoll as usual
-        body:Remove()
+        if own then
+            body:Remove()
+        else
+            body:SetNWBool("AdvInvBody", false)
+            body.AdvInvExpire, body.AdvInvSlots = nil, nil
+        end
         return
     end
     I.Bodies[body] = true
@@ -243,6 +258,8 @@ function I.MakeBody(ply, dmginfo)
 end
 
 hook.Add("DoPlayerDeath", "AdvInv_DeathBody", function(ply, _, dmginfo)
+    -- Z-City: its own ragdoll is the body, made in PostPlayerDeath (sv_zcity.lua)
+    if I.ZCityDeath and I.ZCityDeath(ply) then return end
     local body = I.MakeBody(ply, dmginfo)
     if not body then return end
     -- the gamemode makes its own (client) ragdoll after this hook: ours replaces it
@@ -266,6 +283,8 @@ end)
 -- Use key on a body: open it.
 hook.Add("PlayerUse", "AdvInv_Bodies", function(ply, ent)
     if not I.IsBody(ent) then return end
+    -- (right click + Use opens Z-City's own loot menu: not this window as well)
+    if I.ZC and I.ZC.Active() and ply:KeyDown(IN_ATTACK2) then return false end
     if (ply.AdvInvBodyUse or 0) < CurTime() then
         ply.AdvInvBodyUse = CurTime() + 0.5
         if I.CanAccess(ply, ent) then

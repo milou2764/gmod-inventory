@@ -738,6 +738,9 @@ local function makePreview(panel, target)
     pmodel:SetPos(25, 25)
     pmodel:SetSize(325, 470)
     local ent = pmodel.Entity
+    -- (whose preview it is, from the start: its gear, made before it is first drawn, takes that
+    -- player's look of a piece, as Z-City's variants: sh_zcity.lua)
+    ent.advinvPreview, ent.advinvOwner = true, target
     ent:SetAngles(Angle(0, 20, 0)) -- facing the camera, a little turned; dragging turns him (cl_vgui.lua)
     local head = ent:LookupBone("ValveBiped.Bip01_Head1")
     local headPos = head and ent:GetBonePosition(head)

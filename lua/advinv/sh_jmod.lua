@@ -1,6 +1,7 @@
 --[[
     JMod (Workshop 1919689921, global JMod) and the armour packs made for it (EFT Equipment Props +
-    JMOD Armor, 2804625575): only when JMod is installed, nothing is registered without it.
+    JMOD Armor, 2804625575; JMOD DayZ Equipment, 3657459629, whose pieces differ by their material):
+    only when JMod is installed, nothing is registered without it.
 
     Its armour becomes inventory gear (sv_jmod.lua wears it through JMod):
       - one item per piece of JMod.ArmorTable (made when the game starts: the packs' own pieces too),
@@ -74,9 +75,14 @@ function JB.AttachFromJMod(info)
 end
 
 local EFT = { "Inventory: JMod EFT", "Inventaire : JMod EFT" }
+local DAYZ = { "Inventory: JMod DayZ", "Inventaire : JMod DayZ" }
 local JMOD = { "Inventory: JMod", "Inventaire : JMod" }
+local AUTHOR = {
+    eft = "EFT Equipment Props + JMOD Armor (Workshop 2804625575)",
+    dayz = "JMOD DayZ Equipment (Workshop 3657459629)",
+}
 
-local function registerArmor(name, info, eft)
+local function registerArmor(name, info, pack)
     local cat = JB.CategoryOf(info)
     if not cat or info.plymdl or info.merge or not isstring(info.mdl) or info.mdl == "" then return end
     local class = classFor("advinv_jmod_", name)
@@ -86,12 +92,25 @@ local function registerArmor(name, info, eft)
         or "advinv_base_gear"
     if cat == "Vest" and storage <= 0 then ENT.Base = "advinv_base_vest" end
     ENT.PrintName = isstring(info.PrintName) and info.PrintName or name
-    local c = eft and EFT or JMOD
+    local c = pack == "eft" and EFT or pack == "dayz" and DAYZ or JMOD
     ENT.Category = I.T(c[1], c[2])
-    ENT.Author = eft and "EFT Equipment Props + JMOD Armor (Workshop 2804625575)" or "JMod (Workshop 1919689921)"
+    ENT.Author = AUTHOR[pack] or "JMod (Workshop 1919689921)"
     ENT.Spawnable = false -- (JMod's own entities are in the spawn menu: picked up, they become this item)
     ENT.AdvInvCategory = cat
     ENT.Model = info.mdl
+    -- the piece's own material (the DayZ pack draws most of its colours and camos on one model each):
+    -- worn, on the ground and in its slot's icon, which shows it as worn (a spawn icon can't)
+    if isstring(info.mat) and info.mat ~= "" then
+        ENT.ItemMaterial = info.mat
+        ENT.IconAsWorn = true
+    end
+    -- its bodygroups, as JMod draws it worn (night vision lenses down, a helmet's visor): worn, on the
+    -- ground and in its icon (pushed up or flipped away, JMod draws it itself: HideWhenWorn)
+    if istable(info.bdg) and next(info.bdg) ~= nil then
+        ENT.WornBodygroups = table.Copy(info.bdg)
+        ENT.ModelBodygroups = table.Copy(info.bdg)
+        ENT.IconAsWorn = true
+    end
     ENT.Mass = MASS[cat] or 5
     ENT.Armor = 0 -- (JMod protects)
     if cat ~= "Helmet" then ENT.MaxLoad = storage > 0 and math.Round(storage * JB.LOAD_PER_STORAGE) or 0 end
@@ -149,10 +168,13 @@ function JB.Register()
     I.WeaponCategory = I.WeaponCategory or {}
     I.WeaponCategory.wep_jack_gmod_flintlockpistol = I.WeaponCategory.wep_jack_gmod_flintlockpistol or "SecondaryWep"
     local eftNames = istable(J.EFTArmorTable) and J.EFTArmorTable or {}
-    for _, tbl in ipairs({ J.ArmorTable, J.EFTArmorTable, J.AdditionalArmorTable }) do
+    local dayzNames = istable(J.DayZArmorTable) and J.DayZArmorTable or {}
+    for _, tbl in ipairs({ J.ArmorTable, J.EFTArmorTable, J.DayZArmorTable, J.AdditionalArmorTable }) do
         if istable(tbl) then
             for name, info in pairs(tbl) do
-                if isstring(name) and not JB.ByName[name] then registerArmor(name, info, eftNames[name] ~= nil) end
+                if isstring(name) and not JB.ByName[name] then
+                    registerArmor(name, info, eftNames[name] ~= nil and "eft" or dayzNames[name] ~= nil and "dayz" or nil)
+                end
             end
         end
     end
@@ -163,6 +185,7 @@ function JB.Register()
     end
 end
 hook.Add("Initialize", "AdvInv_JMod", JB.Register)
+hook.Add("AdvInv_RegisterItems", "AdvInv_JMod", JB.Register) -- (its Initialize hook stopped by another addon's)
 
 function JB.CategoryOfClass(class)
     local t = scripted_ents.GetStored(class)

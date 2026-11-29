@@ -188,6 +188,7 @@ end)
 
 -- Spawned: what he has now is the start (the loadout that follows tops up).
 hook.Add("PlayerSpawn", "AdvInv_Grenades", function(ply)
+    if I.SpawnKeepsLife and I.SpawnKeepsLife(ply) then return end -- (standing up: sh_zcity.lua)
     ply.AdvInvLoadoutUntil = CurTime() + 1
     timer.Simple(0, function() if IsValid(ply) then I.MarkDirty(ply, "Uniform") end end)
     I.GrenadeBaseline(ply)

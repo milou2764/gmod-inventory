@@ -176,6 +176,8 @@ local function drawGear(self, flags)
     -- an item that is drawn otherwise for now (ENT.HideWhenWorn: a JMod mask pushed up, drawn by JMod)
     local t = self.advinvClass and AdvInv.ClassTable(self.advinvClass)
     if t and t.HideWhenWorn and IsValid(owner) and not owner.advinvPreview and t.HideWhenWorn(owner) then return end
+    -- (another addon's camera inside the wearer: the local player's Z-City ragdoll, cl_zcity.lua)
+    if AdvInv.GearHiddenOn and AdvInv.GearHiddenOn(self, owner) then return end
     if owner.advinvPreview or not self.advinvAttach then
         self:DrawModel(flags)
         drawShared(self)
@@ -370,7 +372,11 @@ local function showGear(g)
     -- (gear cut out of a playermodel keeps no shadow: the hidden body would cast it)
     local t = g.advinvClass and AdvInv.ClassTable(g.advinvClass)
     g:DrawShadow(not (t and t.ModelHiddenMaterials))
-    g:SetMaterial("")
+    -- (a piece's own look: JMod DayZ; the wearer's variant of it: Z-City, sh_zcity.lua)
+    local owner = g:GetParent()
+    local mat = t and t.WornMaterial and t.WornMaterial(owner) or (t and t.ItemMaterial)
+    g:SetMaterial(isstring(mat) and mat or "")
+    if t and t.WornSkin then g:SetSkin(t.WornSkin(owner) or 0) end
     g:SetRenderMode(RENDERMODE_NORMAL)
 end
 

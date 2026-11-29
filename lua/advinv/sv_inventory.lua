@@ -150,8 +150,15 @@ hook.Add("PlayerDroppedWeapon", "AdvInv_KeepRounds", function(ply, wep)
     ply.AdvInvSlotExtra = ply.AdvInvSlotExtra or {}
     ply.AdvInvSlotExtra[cat] = I.WeaponExtra(wep)
     local class, mode = wep:GetClass(), ply:GetNWInt(cat .. "Carry", 0)
+    -- (whose slot it left, this tick: a death's weapon fallen from the hands, Z-City's loot menu)
+    wep.AdvInvDroppedBy = ply
+    ply.AdvInvFell = ply.AdvInvFell or {}
+    ply.AdvInvFell[cat] = { wep = wep, tick = engine.TickCount(), mode = mode }
     timer.Simple(0, function()
-        if not (IsValid(ply) and IsValid(wep)) or wep.IsBeingDarkRPDropped or IsValid(wep:GetOwner()) then return end
+        if not (IsValid(ply) and IsValid(wep)) or wep.IsBeingDarkRPDropped then return end
+        -- picked up again by him; another player has it now (taken from him): it left his slot
+        local owner = wep:GetOwner()
+        if IsValid(owner) and (owner == ply or not owner:IsPlayer()) then return end
         if wep.IsMarkedForDeletion and wep:IsMarkedForDeletion() then return end -- stripped, being deleted
         if slotOfClass(ply, class) ~= cat then return end
         wep.AdvInvExtra = ply.AdvInvSlotExtra and ply.AdvInvSlotExtra[cat]
@@ -159,6 +166,26 @@ hook.Add("PlayerDroppedWeapon", "AdvInv_KeepRounds", function(ply, wep)
         I.ReleaseSlot(ply, cat)
     end)
 end)
+
+-- A slot's weapon that fell from the player's hands this tick (another addon's death code dropped
+-- it: Z-City, sv_zcity.lua): it is the item now and its slot is freed at once, as the timer above
+-- would a tick later. keep: the weapon stays his instead (the fallen one is removed, its rounds and
+-- attachments are still in its slot). -> true when there was one
+function I.WeaponFellAtDeath(ply, cat, keep)
+    local f = ply.AdvInvFell and ply.AdvInvFell[cat]
+    local wep = f and f.wep
+    if not (f and f.tick == engine.TickCount() and IsValid(wep)) then return false end
+    if IsValid(wep:GetOwner()) or (wep.IsMarkedForDeletion and wep:IsMarkedForDeletion()) then return false end
+    if slotOfClass(ply, wep:GetClass()) ~= cat then return false end
+    if keep then
+        wep:Remove()
+        return true
+    end
+    wep.AdvInvExtra = ply.AdvInvSlotExtra and ply.AdvInvSlotExtra[cat]
+    if I.CarryConfig(I.SlotRef(ply, cat)) then wep.AdvInvCarryMode = f.mode end
+    I.ReleaseSlot(ply, cat)
+    return true
+end
 
 -- Loadout (respawn kept by a character system, DarkRP job change, unarrest): the slot weapons
 -- are given back. Never to an arrested player.
@@ -173,6 +200,7 @@ end)
 -- Reset at the first spawn, and after a death that left everything on the body. Any other spawn
 -- (DarkRP's arrest, an admin's respawn, a death that left things on the player) keeps what he has.
 hook.Add("PlayerSpawn", "AdvInv_AutoInit", function(ply)
+    if I.SpawnKeepsLife and I.SpawnKeepsLife(ply) then return end -- (standing up: sh_zcity.lua)
     local reset = ply.AdvInvResetNextSpawn or not ply.AdvInvSpawned
     ply.AdvInvSpawned = true
     ply.AdvInvResetNextSpawn = nil
