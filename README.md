@@ -255,6 +255,11 @@ Weapons of any base become generic weapon items (see above). Their ammunition:
   `AmmoBoxModel[type]`. Admin menu > Items: give a box of any type.
 - Ammunition entities of other bases are taken with Use into the inventory when they say their
   type and amount (`ENT.AmmoType` and `ENT.AmmoCount` / `AmmoAmount` / `Amount`).
+- A weapon the inventory gives (equipped from an item) comes without the munition some bases hand out
+  with each new copy: ArcCW's and ARC9's default reserve at the first draw (`arccw_mult_defaultammo`,
+  `arc9_mult_defaultammo`), FA:S 2's extra magazines. Its magazine is the item's and the reserve is
+  the boxes: taking a weapon out of its slot and back makes no munition. Weapons given otherwise
+  (spawn menu, a job's loadout) keep it.
 
 Attachments: a weapon keeps its extra data through the inventory (taken off, stored, dropped,
 equipped again, saved). Built-in, not tested on every version of these bases: ARC9 (preset code),

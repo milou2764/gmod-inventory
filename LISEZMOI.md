@@ -271,6 +271,12 @@ munitions :
   d'administration > Objets : donner une boîte de n'importe quel type.
 - Les entités de munitions des autres bases se prennent avec Utiliser dans l'inventaire quand elles
   indiquent leur type et leur quantité (`ENT.AmmoType` et `ENT.AmmoCount` / `AmmoAmount` / `Amount`).
+- Une arme que l'inventaire donne (équipée depuis un objet) arrive sans les munitions que certaines
+  bases offrent à chaque nouvel exemplaire : la réserve par défaut d'ArcCW et d'ARC9 quand on la sort
+  la première fois (`arccw_mult_defaultammo`, `arc9_mult_defaultammo`), les chargeurs en plus de
+  FA:S 2. Son chargeur est celui de l'objet et la réserve, ce sont les boîtes : sortir une arme de son
+  emplacement et l'y remettre ne crée pas de munitions. Les armes données autrement (menu de création,
+  équipement d'un métier) les gardent.
 
 Accessoires : une arme garde ses données en plus à travers l'inventaire (retirée, rangée, déposée,
 rééquipée, enregistrée). Intégré, sans essai sur toutes les versions de ces bases : ARC9 (code de

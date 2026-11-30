@@ -700,7 +700,7 @@ them: use `Equip` / `TakeOff`.
 | `AdvInv_KeyUsedOnHold` | client | key | `true`: holding that key does something else with the weapon in hand (another addon's menu): a tap of the inventory key opens the inventory, a hold is left to the other addon |
 | `AdvInv_PanelCreated` | client | panel, target | adjust the inventory window |
 | `AdvInv_UseItem` | server | ply, item | `false` to forbid using it |
-| (field) | server | `ply.AdvInvGivingOwn` | the weapon class the inventory is giving for its own slot (or a grenade item in hand, `AdvInv.GiveOwnWeapon`): an addon's own weapon limit should let it through, the inventory's slots are the limit (done for TacRP) |
+| (field) | server | `ply.AdvInvGivingOwn` | the weapon class the inventory is giving for its own slot (or a grenade item in hand, `AdvInv.GiveOwnWeapon`): an addon's own weapon limit should let it through, the inventory's slots are the limit (done for TacRP). A base that hands munition out with each new copy should give none to these copies: the inventory sets `ForceDefaultAmmo = 0` (ArcCW, ARC9) and `ExtraMags = false` (FA:S 2) on each one as it is created (hook `OnEntityCreated` `AdvInv_OwnCopy`); another base can check this field in its `Equip` (it is set while `Give` runs) |
 | `AdvInv_PreDeath` | server | ply, attacker, dmginfo | a player is dying, before the inventory takes anything off him (the weapon in his hands, his grenade weapons): death code that needs them still in his hands runs here, once per death. `AdvInv.DeathHookFirst(name)` moves another addon's `DoPlayerDeath` hook here (ArcCW's and CW 2.0's cooked grenade drops) |
 | `AdvInv_DeathDrop` | server | ply | `false`: nothing stays on the body this time |
 | `AdvInv_DeathBody` | server | ply, body | the body was made |

@@ -509,13 +509,28 @@ I.SlotID = slotID
 
 local SLOT_NAMES = I.SlotYour -- "your helmet"... in the server's language (sh_lang.lua)
 
+-- Some weapon bases hand munition out with every new copy of a weapon, on top of the engine's default
+-- clip (which Give(class, true) leaves out): ArcCW and ARC9 at its first draw (its capacity x
+-- arccw_mult_defaultammo / arc9_mult_defaultammo, outside DarkRP), FA:S 2 when it is equipped (its
+-- extra magazines, DarkRP too). A copy the inventory gives comes from an item: its magazine is the
+-- item's, the reserve is the boxes. With that gift, each trip of a weapon out of its slot and back
+-- made munition. Each copy is set as it is created: its Equip, and even its first draw, can run
+-- inside Give.
+local givingOwn -- the class I.GiveOwnWeapon is giving, while Give runs
+hook.Add("OnEntityCreated", "AdvInv_OwnCopy", function(ent)
+    if not givingOwn or ent:GetClass() ~= givingOwn then return end
+    ent.ForceDefaultAmmo = 0 -- ArcCW, ARC9: none (JMod's own ArcCW guns are made so)
+    if ent.ExtraMags then ent.ExtraMags = false end -- FA:S 2
+end)
+
 -- Gives the weapon of an inventory slot (or of a grenade item taken in hand). The inventory's slots
 -- are the limit on what a player holds: another addon's own weapon limit (TacRP's tacrp_slot_limit,
 -- sv_tacrp.lua) reads ply.AdvInvGivingOwn and leaves it alone. No ammunition: the reserve is the boxes.
 function I.GiveOwnWeapon(ply, class)
-    ply.AdvInvGivingOwn = class
+    local before = givingOwn
+    ply.AdvInvGivingOwn, givingOwn = class, class
     local ok, wep = pcall(ply.Give, ply, class, true)
-    ply.AdvInvGivingOwn = nil
+    ply.AdvInvGivingOwn, givingOwn = nil, before
     if not ok then ErrorNoHalt(wep) return end
     return wep
 end
