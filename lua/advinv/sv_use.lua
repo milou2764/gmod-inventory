@@ -16,7 +16,7 @@ function I.UseItem(ply, item)
     if use.grenade then -- the grenade weapon in the hands; the item goes when it is thrown
         -- (its reserve set from the items first: a base's grenade removes itself when deployed with none, TacRP's)
         if I.SyncAmmo then I.SyncAmmo(ply) end
-        if not ply:HasWeapon(use.grenade) then ply:Give(use.grenade, true) end
+        if not ply:HasWeapon(use.grenade) then I.GiveOwnWeapon(ply, use.grenade) end
         ply:SelectWeapon(use.grenade)
         I.MarkDirty(ply, "Uniform") -- its reserve: the grenade items
         return true, nil, true
@@ -71,6 +71,14 @@ function I.GiveRounds(ply, ammo, rounds, job, noGround)
     job = job and true or false
     local boxID, boxC = I.AmmoBoxFor(ammo)
     if not boxID or rounds <= 0 then return rounds end
+    -- from now on his reserve of that ammunition is his boxes (I.SyncAmmo), also when they lie at his
+    -- feet for want of room: else rounds gained into the reserve (an ammo crate, a refund) were kept
+    -- there and in the box on the ground (a type he had never held a box of)
+    local isPlayer = IsValid(ply) and ply:IsPlayer()
+    if isPlayer then
+        ply.AdvInvAmmoTypes = ply.AdvInvAmmoTypes or {}
+        ply.AdvInvAmmoTypes[string.lower(ammo)] = ply.AdvInvAmmoTypes[string.lower(ammo)] or ammo
+    end
     local info = I.Info(boxID, boxC)
     local size = math.max(info.boxRounds or 0, 1)
     for _, cont in ipairs(I.PLAYER_CONTAINERS) do
@@ -95,6 +103,7 @@ function I.GiveRounds(ply, ammo, rounds, job, noGround)
                 I.MarkDirty(ply, "Uniform")
             elseif not job then
                 I.SpawnItem(box, I.DropPos(ply))
+                if isPlayer then I.MarkDirty(ply, "Uniform") end -- (the reserve synced without it)
             end -- (a job's box with 255 items in the pockets: gone, never an ordinary one)
         end
     end

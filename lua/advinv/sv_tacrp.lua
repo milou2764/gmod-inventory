@@ -66,7 +66,8 @@ table.insert(I.WeaponDataAdapters, {
         local want = istable(d.a) and d.a or {}
         for i, slot in pairs(w.Attachments) do
             if isnumber(i) and istable(slot) and not slot.Integral then
-                local name = want[tostring(i)]
+                -- (util.JSONToTable reads the key "4" back as the number 4)
+                local name = want[i] or want[tostring(i)]
                 slot.Installed = (isstring(name) and slotAccepts(w, i, name)) and name or nil
             end
         end
@@ -159,11 +160,12 @@ hook.Add("PreRegisterSWEP", "AdvInv_TacRP", function(swep, class)
             return equipAmmo(self, ply, ...)
         end
     end
-    -- the client's autosaved loadout sent when the weapon first thinks: not over the item's own
+    -- the client's autosaved loadout, sent the first time the weapon is drawn (however long after it
+    -- was equipped): not over the item's own. A preset the player loads in TacRP's menu still is.
     local receive = rawget(swep, "ReceivePreset")
     if isfunction(receive) then
         swep.ReceivePreset = function(self, ...)
-            if self.AdvInvTacRPLoaded and CurTime() - self.AdvInvTacRPLoaded < 5 then return end
+            if self.AdvInvTacRPLoaded and not (self.GetCustomize and self:GetCustomize()) then return end
             return gainsToBoxes(receive)(self, ...)
         end
     end
@@ -236,18 +238,24 @@ local function setup()
             end
         end
     end
-    -- a dying player's primed grenade is thrown without its ammunition being taken: one item less
+    -- a dying player's primed grenade is thrown without its ammunition being taken: one item less.
+    -- It needs the weapon still in his hands: before the inventory takes it off (AdvInv_PreDeath),
+    -- once per death, whichever DoPlayerDeath hook runs first.
     local death = hook.GetTable().DoPlayerDeath
     local drop = death and death.TacRP_DropGrenade
     if isfunction(drop) and not I.TacRPDropWrapped then
         I.TacRPDropWrapped = true
-        hook.Add("DoPlayerDeath", "TacRP_DropGrenade", function(ply, ...)
+        local function dropOnce(ply, ...)
+            if not IsValid(ply) or ply.AdvInvTacRPDropTick == engine.TickCount() then return end
+            ply.AdvInvTacRPDropTick = engine.TickCount()
             local wep = ply:GetActiveWeapon()
             local nade = IsValid(wep) and wep.ArcticTacRP and wep.GetPrimedGrenade and wep:GetPrimedGrenade() and nadeOf(wep)
             local r = { drop(ply, ...) }
             if finite(nade) and I.GrenadeDroppedAtDeath then I.GrenadeDroppedAtDeath(ply, nade.Ammo) end
             return unpack(r)
-        end)
+        end
+        hook.Add("DoPlayerDeath", "TacRP_DropGrenade", dropOnce)
+        hook.Add("AdvInv_PreDeath", "AdvInv_TacRP", dropOnce)
     end
     for _, cv in ipairs({ "tacrp_infiniteammo", "tacrp_infinitelaunchers", "tacrp_infinitegrenades" }) do
         local c = GetConVar(cv)
@@ -258,7 +266,24 @@ local function setup()
     end
 end
 
+-- Its weapon limit (tacrp_slot_limit, off by default) counts the weapons of each of its menu slots:
+-- not the inventory's own (I.GiveOwnWeapon), whose slots are the limit. Else equipping a launcher
+-- (its menu slot is a rifle's) dropped the rifle, or, with tacrp_allowdrop 0, wasn't given at all.
+local function wrapPickupLimit()
+    local t = hook.GetTable().PlayerCanPickupWeapon
+    local pick = t and t.TacRP_Pickup
+    if not isfunction(pick) or I.TacRPPickupWrapped == pick then return end
+    local wrapped = function(ply, wep, ...)
+        if IsValid(ply) and IsValid(wep) and ply.AdvInvGivingOwn == wep:GetClass() then return end
+        return pick(ply, wep, ...)
+    end
+    I.TacRPPickupWrapped = wrapped
+    hook.Add("PlayerCanPickupWeapon", "TacRP_Pickup", wrapped)
+end
+
 hook.Add("InitPostEntity", "AdvInv_TacRP", setup)
+hook.Add("InitPostEntity", "AdvInv_TacRPLimit", wrapPickupLimit)
+wrapPickupLimit() -- Lua refresh
 setup() -- Lua refresh
 
 -- DarkRP: a weapon TacRP itself dropped (its attachments as ID numbers on the dropped weapon) keeps them

@@ -92,7 +92,9 @@ ranger dans... » et « Tout déposer » (le serveur s'arrête quand il n'y a pl
 
 Les armes équipées qui ne sont pas en main sont affichées sur le corps : les armes longues selon
 leur mode de port (ci-dessous), l'arme de poing dans un étui sur la cuisse droite. C'est le côté le
-plus mince de l'arme qui repose sur le corps : une arbalète est à plat sur ses branches. Elles sont
+plus mince de l'arme qui repose sur le corps : une arbalète est à plat sur ses branches. Une paire de
+pistolets dans un seul modèle (les paires de TacRP) est portée et montrée dans l'inventaire comme un
+seul pistolet. Elles sont
 cachées quand l'arme est en main, quand le joueur est mort ou dans un véhicule, et dans votre propre
 vue à la première personne. Dans l'inventaire, les armes sont dessinées de profil, à l'horizontale, à la
 taille de leur case ; les armes longues prennent deux cases dans un contenant.
@@ -316,7 +318,7 @@ pistolets de Ready or Not ; `lua/advinv/sv_sandswep.lua`) :
 - les 28 armes longues de Counter-Strike+ ont leurs positions de port sur chaque playermodel ajusté.
 
 **TacRP** (Tactical RP Weapons et ses packs : ExoOps, Scavenger's Spoils... ; `lua/advinv/sv_tacrp.lua`,
-`sh_tacrp.lua` ; écrit d'après son code, pas encore essayé en jeu) :
+`sh_tacrp.lua` ; essayé en jeu avec le pack de TacRP, `tests/ingame/tacrp.lua`) :
 
 - ses armes vont dans l'emplacement que dit leur type (pistolets et pistolets-mitrailleurs compacts dans
   l'emplacement d'arme de poing, fusils, fusils à pompe, mitraillettes et mitrailleuses dans l'emplacement
@@ -325,17 +327,28 @@ pistolets de Ready or Not ; `lua/advinv/sv_sandswep.lua`) :
   (TacRP les range ailleurs que dans les champs habituels) ;
 - les accessoires, le mode de tir et le second chargeur d'une paire restent avec l'objet ; qui l'équipe
   les reçoit tout de suite, quoi que disent l'inventaire d'accessoires de TacRP, sa règle d'établi ou la
-  configuration sauvegardée du client ; décharger donne des boîtes des munitions que ses accessoires
+  configuration sauvegardée du client (un préréglage que le joueur charge lui-même dans le menu de TacRP
+  s'applique toujours) ; décharger donne des boîtes des munitions que ses accessoires
   lui font utiliser ;
 - les munitions que TacRP rend (un chargeur retiré par un accessoire), son sac et sa caisse de munitions,
   les remboursements des accessoires de munitions de surplus et le carreau d'un couteau lancé vont dans
   des boîtes de munitions ; ramasser une arme d'une classe déjà tenue ne donne pas de chargeur gratuit ;
 - ses grenades (aveuglante, fumigène, gaz, thermite, charge de brèche, grenade de soin) sont des objets
   grenades ; le lancer rapide n'en lance une que s'il y en a une, et une grenade dégoupillée à la mort
-  est retirée des objets. Sa grenade à fragmentation utilise les grenades du jeu (objets grenades de
+  tombe comme TacRP la lâche (dans chaque mode de `advinv_death_drop`) et est retirée des objets. Sa grenade à fragmentation utilise les grenades du jeu (objets grenades de
   Half-Life 2) ; les charges de C4 restent des boîtes de munitions ;
 - les modèles « à la ceinture » de TacRP ne sont pas dessinés pour les armes que l'inventaire dessine
   sur le corps.
+- la touche de l'inventaire peut être celle du menu des grenades de TacRP (H, ou la touche de
+  `+grenade2`) : une arme TacRP en main, un appui bref ouvre ou ferme l'inventaire, un appui long
+  montre le menu des grenades.
+- la limite d'armes de TacRP (`tacrp_slot_limit`) laisse tranquilles les armes des emplacements de
+  l'inventaire : ses emplacements sont la limite (elle s'applique toujours aux armes venues d'ailleurs) ;
+- sa caisse de munitions ne se vide jamais : avec l'inventaire elle donne des boîtes, qu'on peut ranger
+  et reprendre encore. À placer là où des munitions illimitées sont voulues (DarkRP ne laisse que les
+  admins la faire apparaître par défaut) ;
+- pas avec le code de Z-City sur le même serveur : son crochet d'équipement appelle le Deploy d'armes
+  déjà parties, et les armes de TacRP font alors des erreurs (avec ou sans l'inventaire).
 - Laisser `tacrp_infiniteammo`, `tacrp_infinitelaunchers` et `tacrp_infinitegrenades` à 0 (la console
   du serveur prévient) : un chargeur infini se remplit de rien, et l'inventaire garderait ces munitions
   dans ses objets.

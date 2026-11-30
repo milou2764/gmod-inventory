@@ -13,6 +13,13 @@
 --]]
 local I = AdvInv
 
+-- its riot shield isn't slung like a gun: no carry modes, upright and flat on the back (TacRP's own
+-- holster carries it so)
+I.CarryWeapons = I.CarryWeapons or {}
+if I.CarryWeapons.tacrp_riot_shield == nil then I.CarryWeapons.tacrp_riot_shield = false end
+I.Config.UprightOnBack = I.Config.UprightOnBack or {}
+if I.Config.UprightOnBack.tacrp_riot_shield == nil then I.Config.UprightOnBack.tacrp_riot_shield = true end
+
 I.WeaponCategory = I.WeaponCategory or {}
 if I.WeaponCategory.tacrp_c4_detonator == nil then I.WeaponCategory.tacrp_c4_detonator = "SecondaryWep" end
 -- its first aid kit is a tool, like the game's and JMod's medkits: not an inventory weapon
@@ -22,7 +29,10 @@ local function register()
     if not (TacRP and istable(TacRP.QuickNades)) then return end
     for _, q in pairs(TacRP.QuickNades) do
         local class, ammo = istable(q) and q.GrenadeWep, istable(q) and q.Ammo
-        if isstring(class) and isstring(ammo) and ammo ~= "" and not q.Singleton and not q.AdminOnly
+        -- (its frag grenade's "grenade" is never its own: the HL2 grenade's, or Z-City's grenade
+        -- weapon's where Z-City takes it, sh_zcity.lua)
+        if isstring(class) and isstring(ammo) and ammo ~= "" and string.lower(ammo) ~= "grenade"
+            and not q.Singleton and not q.AdminOnly
             and I.Grenades[class] == nil and weapons.GetStored(class) and game.GetAmmoID(ammo) ~= -1
             and not I.GrenadeOfAmmo(ammo) then
             I.Grenades[class] = ammo
@@ -34,6 +44,30 @@ hook.Add("InitPostEntity", "AdvInv_TacRPGrenades", register)
 if TacRP then register() end -- Lua refresh
 
 if CLIENT then
+    -- Its grenade menu shows while a key is held with one of its weapons in hand (the key of +grenade2,
+    -- H when that command has no key; +reload with the knives' grenade attachments). When the inventory
+    -- has the same key, a tap opens the inventory and a hold the menu (cl_inventory.lua).
+    local MENU_KEY = {
+        [IN_GRENADE1] = { "+grenade1", "GRENADE1_Backup" },
+        [IN_GRENADE2] = { "+grenade2", "GRENADE2_Backup" },
+        [IN_RELOAD] = { "+reload" },
+    }
+    hook.Add("AdvInv_KeyUsedOnHold", "AdvInv_TacRP", function(key)
+        local lp = LocalPlayer()
+        local w = IsValid(lp) and lp:GetActiveWeapon()
+        if not (IsValid(w) and w.ArcticTacRP and istable(TacRP) and istable(TacRP.ConVars)) then return end
+        local menu = TacRP.ConVars["nademenu"]
+        if not (menu and menu:GetBool() and w.IsQuickNadeAllowed and w:IsQuickNadeAllowed()) then return end
+        local cmd = MENU_KEY[w.GrenadeMenuKey]
+        if not cmd then return end
+        if input.LookupBinding(cmd[1]) then
+            local bound = input.LookupKeyBinding(key)
+            if isstring(bound) and string.lower(string.Trim(bound)) == cmd[1] then return true end
+        elseif cmd[2] and TacRP[cmd[2]] == key then
+            return true
+        end
+    end)
+
     -- TacRP keeps the weapons to draw on the body in ply.TacRP_Holster (its PostPlayerDraw hook): the
     -- ones in the inventory's slots are the inventory's to draw
     hook.Add("PrePlayerDraw", "AdvInv_TacRPHolster", function(ply)

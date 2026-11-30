@@ -88,7 +88,8 @@ there is no more room).
 
 Equipped weapons that are not in the player's hands are shown on the body: long guns the way their
 carry mode says (below), the sidearm in a holster on the right thigh. The side that rests on the
-body is the weapon's thinner side, so a crossbow lies on its limbs. They are hidden while the
+body is the weapon's thinner side, so a crossbow lies on its limbs. A pair of pistols in one model
+(TacRP's akimbo pairs) is worn and shown in the inventory as one pistol. They are hidden while the
 weapon is in the hands, when the player is dead or in a vehicle, and in your own first person. In the inventory, weapons are drawn from the side, horizontal, fitted to their box; long guns
 take two cells in a container.
 
@@ -298,7 +299,7 @@ Ready or Not pistols; `lua/advinv/sv_sandswep.lua`):
 - the 28 long guns of Counter-Strike+ have carry positions on every fitted playermodel.
 
 **TacRP** (Tactical RP Weapons and its packs: ExoOps, Scavenger's Spoils...; `lua/advinv/sv_tacrp.lua`,
-`sh_tacrp.lua`; written from its code, not yet tested in game):
+`sh_tacrp.lua`; tested in game with TacRP's own pack, `tests/ingame/tacrp.lua`):
 
 - its weapons go to the slot their type says (pistols and machine pistols to the sidearm slot,
   rifles, shotguns, SMGs and machine guns to the primary slot, the RPG-7, Stinger, M202, M79 and
@@ -306,15 +307,24 @@ Ready or Not pistols; `lua/advinv/sv_sandswep.lua`):
   magazine size (TacRP keeps them out of the usual fields);
 - attachments, the fire mode and a pair's second magazine stay with the item; whoever equips it gets
   them at once, whatever TacRP's attachment inventory, bench rule or the client's autosaved loadout
-  say; unloading gives boxes of the ammunition its attachments make it use;
+  say (a preset the player loads himself in TacRP's menu still applies); unloading gives boxes of the
+  ammunition its attachments make it use;
 - rounds TacRP gives back (a magazine taken out by an attachment), its ammo bag and crate, the
   surplus ammunition attachments' refunds and a thrown knife's bolt go into ammo boxes; picking up a
   weapon of a class already held gives no free magazine;
 - its throwables (flashbang, smoke, gas, thermite, breaching charge, healing grenade) are grenade
-  items; the quick-throw throws one only while there is one, and a grenade primed at death is taken
-  from the items. Its frag grenade uses the game's grenades (Half-Life 2 grenade items); C4 charges
+  items; the quick-throw throws one only while there is one, and a grenade primed at death falls as
+  TacRP drops it (in every `advinv_death_drop` mode) and is taken from the items. Its frag grenade uses the game's grenades (Half-Life 2 grenade items); C4 charges
   stay ammo boxes;
 - TacRP's own holstered models are not drawn for the weapons the inventory draws on the body.
+- The inventory key can be the same as TacRP's grenade menu key (H, or the key of `+grenade2`): with
+  a TacRP weapon in hand, a tap opens or closes the inventory and a hold shows the grenade menu.
+- TacRP's weapon limit (`tacrp_slot_limit`) leaves the inventory's slot weapons alone: the inventory's
+  slots are the limit (it still applies to weapons from elsewhere).
+- Its ammo crate never runs out: with the inventory it hands out boxes, which can be stored and taken
+  again. Place it where unlimited ammunition is wanted (DarkRP lets only admins spawn it by default).
+- Not with Z-City's code on the same server: Z-City's equip hook calls the Deploy of weapons already
+  gone, and TacRP's weapons error then (with or without the inventory).
 - Keep `tacrp_infiniteammo`, `tacrp_infinitelaunchers` and `tacrp_infinitegrenades` at 0 (the
   server console warns): an infinite magazine refills from nothing, and the inventory would keep
   those rounds in its items.

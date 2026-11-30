@@ -87,12 +87,18 @@ function I.ModelToGeomAngles(g, ang)
     return (m * TURN):GetAngles()
 end
 
-local function meshBounds(ent, path, hmin, hmax, turn)
+-- skip: bones whose triangles are left out (the other gun of a pair, below) -> also how many were
+local function meshBounds(ent, path, hmin, hmax, turn, skip)
     local ok, meshes, bind = pcall(util.GetModelMeshes, path, 0, 0)
     if not ok or not istable(meshes) or not istable(bind) then return end
     local base = bind[0] and 0 or 1
+    local function skipped(v)
+        local w = v.weights and v.weights[1]
+        return skip[w and w.bone or 0] == true
+    end
     local function attempt(invert)
         local K = {}
+        local left = 0
         local function skin(v)
             local p = Vector(0, 0, 0)
             local weights = v.weights
@@ -117,31 +123,61 @@ local function meshBounds(ent, path, hmin, hmax, turn)
         for _, m in ipairs(meshes) do
             local tri = m.triangles or {}
             for i = 1, #tri - 2, 3 do
-                local a, b, c = skin(tri[i]), skin(tri[i + 1]), skin(tri[i + 2])
-                if not (a and b and c) then return end
-                for _, p in ipairs({ a, b, c }) do
-                    hmn.x, hmn.y, hmn.z = math.min(hmn.x, p.x), math.min(hmn.y, p.y), math.min(hmn.z, p.z)
-                    hmx.x, hmx.y, hmx.z = math.max(hmx.x, p.x), math.max(hmx.y, p.y), math.max(hmx.z, p.z)
+                if skip and skipped(tri[i]) and skipped(tri[i + 1]) and skipped(tri[i + 2]) then
+                    left = left + 1
+                else
+                    local a, b, c = skin(tri[i]), skin(tri[i + 1]), skin(tri[i + 2])
+                    if not (a and b and c) then return end
+                    for _, p in ipairs({ a, b, c }) do
+                        hmn.x, hmn.y, hmn.z = math.min(hmn.x, p.x), math.min(hmn.y, p.y), math.min(hmn.z, p.z)
+                        hmx.x, hmx.y, hmx.z = math.max(hmx.x, p.x), math.max(hmx.y, p.y), math.max(hmx.z, p.z)
+                    end
+                    if turn then a, b, c = Vector(a.y, a.x, -a.z), Vector(b.y, b.x, -b.z), Vector(c.y, c.x, -c.z) end
+                    for _, p in ipairs({ a, b, c }) do
+                        mn.x, mn.y, mn.z = math.min(mn.x, p.x), math.min(mn.y, p.y), math.min(mn.z, p.z)
+                        mx.x, mx.y, mx.z = math.max(mx.x, p.x), math.max(mx.y, p.y), math.max(mx.z, p.z)
+                    end
+                    local area = (b - a):Cross(c - a):Length() / 2
+                    ys[#ys + 1] = { (a.y + b.y + c.y) / 3, area }
+                    zs[#zs + 1] = { (a.z + b.z + c.z) / 3, area }
                 end
-                if turn then a, b, c = Vector(a.y, a.x, -a.z), Vector(b.y, b.x, -b.z), Vector(c.y, c.x, -c.z) end
-                for _, p in ipairs({ a, b, c }) do
-                    mn.x, mn.y, mn.z = math.min(mn.x, p.x), math.min(mn.y, p.y), math.min(mn.z, p.z)
-                    mx.x, mx.y, mx.z = math.max(mx.x, p.x), math.max(mx.y, p.y), math.max(mx.z, p.z)
-                end
-                local area = (b - a):Cross(c - a):Length() / 2
-                ys[#ys + 1] = { (a.y + b.y + c.y) / 3, area }
-                zs[#zs + 1] = { (a.z + b.z + c.z) / 3, area }
             end
         end
         if mn.x > mx.x then return end
         local tol = Vector(2, 2, 2)
         if hmn:WithinAABox(hmin - tol, hmax + tol) and hmx:WithinAABox(hmin - tol, hmax + tol) then
-            return mn, mx, { y = coreBand(ys), z = coreBand(zs) }
+            return mn, mx, { y = coreBand(ys), z = coreBand(zs) }, left
         end
     end
-    local mn, mx, core = attempt(false)
-    if not mn then mn, mx, core = attempt(true) end
-    return mn, mx, core
+    local mn, mx, core, left = attempt(false)
+    if not mn then mn, mx, core, left = attempt(true) end
+    return mn, mx, core, left
+end
+
+-- A pair of guns in one model (TacRP's pairs of pistols: a bare arm rig, each gun held by a hand
+-- bone): the bones of its left arm, the left gun's (set, list), and those of the hand and below
+-- (hand) and above it (arm). nil for a model without both hands.
+local function under(ent, i, top)
+    local b, guard = i, 0
+    while b and b >= 0 and guard < 64 do
+        if b == top then return true end
+        b, guard = ent:GetBoneParent(b), guard + 1
+    end
+    return false
+end
+local function pairLeftBones(ent)
+    local lh, rh = ent:LookupBone("ValveBiped.Bip01_L_Hand"), ent:LookupBone("ValveBiped.Bip01_R_Hand")
+    if not (lh and rh) then return end
+    local top = ent:LookupBone("ValveBiped.Bip01_L_Clavicle") or ent:LookupBone("ValveBiped.Bip01_L_UpperArm") or lh
+    local set, list, hand, arm = {}, {}, {}, {}
+    for i = 0, ent:GetBoneCount() - 1 do
+        if under(ent, i, top) then
+            set[i] = true
+            list[#list + 1] = i
+            if under(ent, i, lh) then hand[i] = true else arm[i] = true end
+        end
+    end
+    return set, list, hand, arm
 end
 
 -- { mins, maxs, core, muzzleBack } of a weapon world model at rest (barrel along X, top +Z);
@@ -151,8 +187,48 @@ end
 -- times, a few seconds apart: it happened once to a model just loaded (the TFA Lebel), which was
 -- then carried as its hull for the whole session. A new measure is a new table (carry templates
 -- built on the old one are rebuilt).
+-- oneGun: a pair of guns in one model (pairLeftBones) is measured as its right gun alone, the one
+-- drawn on the body (g.hideBones: the left gun's bones, scaled to nothing on the drawn copy); any
+-- other model as usual.
 local GEOM_RETRIES, GEOM_RETRY_DELAY = 3, 2
-function I.WeaponGeometry(path)
+function I.WeaponGeometry(path, oneGun)
+    if oneGun then
+        local whole = I.WeaponGeometry(path)
+        if not (whole and whole.pair) then return whole end
+        local key = path .. "|one"
+        local one = geomCache[key]
+        if one ~= nil then return one or whole end
+        geomCache[key] = false
+        local ent = ClientsideModel(path, RENDERGROUP_OTHER)
+        if not IsValid(ent) then return whole end
+        local ok, g = pcall(function()
+            ent:SetNoDraw(true)
+            ent:SetPos(vector_origin)
+            ent:SetAngles(angle_zero)
+            ent:ResetSequence(0)
+            ent:SetCycle(0)
+            ent:InvalidateBoneCache()
+            ent:SetupBones()
+            local set, list = pairLeftBones(ent)
+            local hmin, hmax = ent:GetModelBounds()
+            local mn, mx, core = meshBounds(ent, path, hmin, hmax, nil, set)
+            if not mn then return end
+            -- (the gun alone may lie otherwise than the whole rig: its barrel along Y, see TURN)
+            local turn = (mx.y - mn.y) > TURN_RATIO * (mx.x - mn.x)
+            if turn then mn, mx, core = meshBounds(ent, path, hmin, hmax, true, set) end
+            if not mn then return end
+            local c = table.Copy(whole)
+            c.mins, c.maxs, c.core, c.hideBones, c.pair, c.turn = mn, mx, core, list, nil, turn or nil
+            -- its muzzle (the rig's "muzzle" attachment), on the gun's own long axis
+            local mz = ent:LookupAttachment("muzzle")
+            local at = mz and mz > 0 and ent:GetAttachment(mz)
+            if at then c.muzzleBack = (turn and at.Pos.y or at.Pos.x) < (mn.x + mx.x) * 0.5 end
+            return c
+        end)
+        ent:Remove()
+        if ok and g then geomCache[key] = g return g end
+        return whole
+    end
     local cached = geomCache[path]
     if cached ~= nil and not (cached and cached.retryAt and RealTime() >= cached.retryAt) then
         return cached or nil
@@ -175,6 +251,15 @@ function I.WeaponGeometry(path)
         local hmin, hmax = ent:GetModelBounds()
         local hullMin, hullMax = hmin, hmax
         local mn, mx, core = meshBounds(ent, path, hmin, hmax)
+        -- (a pair of guns: its left hand holds part of the mesh, its bare arm none. A first-person
+        -- model with arms, the JMod toolbox's, has its arms' own mesh: not a pair)
+        local _, _, pairHand, pairArm = pairLeftBones(ent)
+        local pair = false
+        if pairHand and mn then
+            local _, _, _, inHand = meshBounds(ent, path, hmin, hmax, nil, pairHand)
+            local _, _, _, onArm = meshBounds(ent, path, hmin, hmax, nil, pairArm)
+            pair = (inHand or 0) > 0 and (onArm or 0) == 0
+        end
         if not mn then
             -- the posed mesh is checked against the model's hull (skinned the right way). Some hulls
             -- don't cover the mesh (the Fallout 4 Institute rifle's is shorter, 30 wide and 20 tall
@@ -195,7 +280,7 @@ function I.WeaponGeometry(path)
                 hmin, hmax = Vector(hmin.y, hmin.x, -hmax.z), Vector(hmax.y, hmax.x, -hmin.z)
             end
         end
-        local g = { mins = mn or hmin, maxs = mx or hmax, exact = mn ~= nil, turn = turn or nil }
+        local g = { mins = mn or hmin, maxs = mx or hmax, exact = mn ~= nil, turn = turn or nil, pair = pair or nil }
         g.core = core or { y = { lo = g.mins.y, hi = g.maxs.y }, z = { lo = g.mins.z, hi = g.maxs.z } }
         -- some models point their muzzle to -X (HL2 pistol, AR2, shotgun, RPG): read it on the model
         local mz = ent:LookupAttachment("muzzle")
@@ -239,9 +324,9 @@ function I.WeaponCorners(m)
     return out
 end
 
--- Length / height of a weapon (wide tiles for long guns).
+-- Length / height of a weapon (wide tiles for long guns). (A pair of pistols: one pistol's.)
 function I.WeaponAspect(path)
-    local g = I.WeaponGeometry(path)
+    local g = I.WeaponGeometry(path, true)
     if not g then return 1 end
     return (g.maxs.x - g.mins.x) / math.max(g.maxs.z - g.mins.z, 0.1)
 end
@@ -257,8 +342,12 @@ function ICON:SetWeaponModel(path, skin)
         self.Entity:ResetSequence(0)
         self.Entity:SetCycle(0)
     end
-    self.geom = I.WeaponGeometry(path)
-    if IsValid(self.Entity) then self.Entity:SetAngles(I.GeomToModelAngles(self.geom, angle_zero)) end
+    -- (a pair of pistols in one model: shown as one, the one worn in the holster)
+    self.geom = I.WeaponGeometry(path, true)
+    if IsValid(self.Entity) then
+        self.Entity:SetAngles(I.GeomToModelAngles(self.geom, angle_zero))
+        for _, b in ipairs(self.geom and self.geom.hideBones or {}) do self.Entity:ManipulateBoneScale(b, Vector(0, 0, 0)) end
+    end
 end
 
 function ICON:LayoutEntity() end
@@ -440,7 +529,7 @@ local function placeMounted(ent, w, back, primaryThickness)
     local mount = I.WeaponMountFor(w.cat, ent:GetModel())
     local bone = mount and ent:LookupBone(mount.bone)
     local matrix = bone and ent:GetBoneMatrix(bone)
-    local g = I.WeaponGeometry(w.model)
+    local g = I.WeaponGeometry(w.model, w.cat == "SecondaryWep") -- (a pair of pistols: one in the holster)
     if not (matrix and g) then return nil, nil, 0 end
     local extra = 0
     if w.cat ~= "SecondaryWep" then
@@ -450,6 +539,8 @@ local function placeMounted(ent, w, back, primaryThickness)
     local cy, cz = g.core.y, g.core.z
     local flatZ = (cy.hi - cy.lo) > (cz.hi - cz.lo)
     local wang = Angle(mount.ang.p, mount.ang.y, mount.ang.r)
+    -- (Config.UprightOnBack[class]: straight up the back, not slanted like a gun: a riot shield)
+    if w.cat ~= "SecondaryWep" and C.UprightOnBack and C.UprightOnBack[w.class] then wang.p = 0 end
     -- mounts expect the muzzle on +X: turn the others around
     if g.muzzleBack then wang:RotateAroundAxis(wang:Up(), 180) end
     local center = (g.mins + g.maxs) * 0.5
@@ -542,6 +633,12 @@ function I.DrawWeaponList(ent, gearOwner, list)
         local pl = pc.placed[w.cat]
         if pl then
             local m = mountedModel(store, w.cat, w.model)
+            if IsValid(m) and not w.mode and not m.advinvOneGun then
+                -- a pair of pistols in the holster: the left one hidden (I.WeaponGeometry)
+                local g = I.WeaponGeometry(w.model, w.cat == "SecondaryWep")
+                for _, b in ipairs(g and g.hideBones or {}) do m:ManipulateBoneScale(b, Vector(0, 0, 0)) end
+                m.advinvOneGun = true
+            end
             if IsValid(m) then
                 drawAt(m, ent, pl[1], pl[2])
                 used[w.cat] = true

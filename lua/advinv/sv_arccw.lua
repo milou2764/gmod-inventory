@@ -156,6 +156,9 @@ end)
 -- its ammo boxes: not taken by walking over them (Use: into the inventory's ammo boxes)
 local function setup()
     if not ArcCW then return end
+    -- its cooked grenade dropped at death (ArcCW_GrenadeDrop) needs the grenade still in his hands:
+    -- before the inventory takes it off (sv_death.lua)
+    if I.DeathHookFirst then I.DeathHookFirst("ArcCW_GrenadeDrop") end
     local pick = GetConVar("advinv_pickup_entities")
     for class in pairs(scripted_ents.GetList()) do
         if class == "arccw_ammo" or scripted_ents.IsBasedOn(class, "arccw_ammo") then

@@ -257,7 +257,37 @@ function I.MakeBody(ply, dmginfo, rag)
     return body
 end
 
-hook.Add("DoPlayerDeath", "AdvInv_DeathBody", function(ply, _, dmginfo)
+-- Before the inventory takes anything off a dying player (the weapon in his hands, his grenade
+-- weapons: sv_grenades.lua): other addons' death code that needs them still in his hands runs first
+-- (hook AdvInv_PreDeath, once per death), whichever DoPlayerDeath hook GMod runs first.
+function I.PreDeath(ply, attacker, dmginfo)
+    if not IsValid(ply) or ply.AdvInvPreDeathTick == engine.TickCount() then return end
+    ply.AdvInvPreDeathTick = engine.TickCount()
+    hook.Run("AdvInv_PreDeath", ply, attacker, dmginfo)
+end
+
+-- Another addon's DoPlayerDeath hook (by name) that needs the weapon still in the dying player's
+-- hands (a cooked grenade dropped: ArcCW, CW 2.0's quick grenade): run before the inventory takes it
+-- off, once per death (its own turn afterwards does nothing).
+I.DeathFirstDone = I.DeathFirstDone or {}
+function I.DeathHookFirst(name)
+    local t = hook.GetTable().DoPlayerDeath
+    local f = t and t[name]
+    if not isfunction(f) or I.DeathFirstDone[name] == f then return end
+    local function once(ply, ...)
+        if not IsValid(ply) then return end
+        ply.AdvInvDeathFirst = ply.AdvInvDeathFirst or {}
+        if ply.AdvInvDeathFirst[name] == engine.TickCount() then return end
+        ply.AdvInvDeathFirst[name] = engine.TickCount()
+        return f(ply, ...)
+    end
+    I.DeathFirstDone[name] = once
+    hook.Add("DoPlayerDeath", name, once)
+    hook.Add("AdvInv_PreDeath", "AdvInv_First_" .. name, once)
+end
+
+hook.Add("DoPlayerDeath", "AdvInv_DeathBody", function(ply, attacker, dmginfo)
+    I.PreDeath(ply, attacker, dmginfo)
     -- Z-City: its own ragdoll is the body, made in PostPlayerDeath (sv_zcity.lua)
     if I.ZCityDeath and I.ZCityDeath(ply) then return end
     local body = I.MakeBody(ply, dmginfo)

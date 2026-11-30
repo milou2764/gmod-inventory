@@ -199,7 +199,8 @@ hook.Add("PlayerLoadout", "AdvInv_Grenades", function(ply)
 end)
 
 -- Dead: the grenade in the hands is not dropped (the items are on the body).
-hook.Add("DoPlayerDeath", "AdvInv_Grenades", function(ply)
+hook.Add("DoPlayerDeath", "AdvInv_Grenades", function(ply, attacker, dmginfo)
+    if I.PreDeath then I.PreDeath(ply, attacker, dmginfo) end -- (sv_death.lua)
     I.ReconcileGrenades(ply, true)
     ply.AdvInvGrenades = nil
     for class in pairs(I.Grenades) do

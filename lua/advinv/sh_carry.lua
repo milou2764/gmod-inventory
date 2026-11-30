@@ -57,10 +57,12 @@ end
 -- Carry configuration of an item (ID, class of a generic item) (nil: not a long gun with carry
 -- modes). A generic weapon of the primary or launcher slot gets every mode (launcher: sling arms);
 -- it is placed by the mode's template (cl_carry.lua). Modes that no longer exist (back_carry, in
--- another addon's configuration) are left out.
+-- another addon's configuration) are left out. I.CarryWeapons[class] = false: no carry modes (a
+-- riot shield isn't slung like a gun): drawn on its slot's mount (cl_weapons.lua).
 function I.CarryConfig(id, c)
     local t = id and id > 1 and I.DefTable(id, c)
     if not t then return end
+    if t.WeaponClass and I.CarryWeapons[t.WeaponClass] == false then return end
     local base = t.WeaponClass and I.CarryWeapons[t.WeaponClass]
     if not base and not t.CarryModes and t.Generic and t.WeaponClass then
         if t.AdvInvCategory == "PrimaryWep" then

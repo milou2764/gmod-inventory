@@ -126,7 +126,7 @@ function I.GiveWeapons(ply)
         -- with keepPickedUp...): nothing to give back. Another one of that class is the loadout's
         -- copy (full magazine, no attachments): it gets the slot's.
         if info.weaponClass and not (IsValid(wep) and ply.AdvInvSlotWep[cat] == wep) then
-            if not IsValid(wep) then wep = ply:Give(info.weaponClass, true) end -- the reserve is the boxes
+            if not IsValid(wep) then wep = I.GiveOwnWeapon(ply, info.weaponClass) end -- the reserve is the boxes
             if IsValid(wep) and wep:GetMaxClip1() > 0 then wep:SetClip1(ply:GetNWInt(cat .. "Rounds")) end
             if I.EmptyUnderbarrel then I.EmptyUnderbarrel(wep) end -- (its round, if any, is in the boxes)
             local x = ply.AdvInvSlotExtra and ply.AdvInvSlotExtra[cat]

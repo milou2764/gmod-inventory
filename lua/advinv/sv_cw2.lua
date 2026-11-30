@@ -128,6 +128,9 @@ end)
 local function setupQuickGrenade()
     local q = CustomizableWeaponry and CustomizableWeaponry.quickGrenade
     if not q then return end
+    -- its death drop needs the CW 2.0 weapon still in his hands: before the inventory takes it off
+    -- (sv_death.lua)
+    if I.DeathHookFirst then I.DeathHookFirst("CustomizableWeaponry.quickGrenade.DoPlayerDeathCallback") end
     for _, name in ipairs({ "createThrownGrenade", "createUnthrownGrenade" }) do
         local orig = q["AdvInvOrig_" .. name] or q[name]
         if isfunction(orig) then

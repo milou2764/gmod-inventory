@@ -1157,19 +1157,40 @@ local keyReleased = true
 local chatOpen = false
 hook.Add("StartChat", "AdvInv_Key", function() chatOpen = true end)
 hook.Add("FinishChat", "AdvInv_Key", function() chatOpen = false end)
+
+-- The same key can also be another addon's, held down with the weapon in hand (TacRP's grenade menu:
+-- sh_tacrp.lua): then a tap opens the inventory and a hold is the other addon's. The other menu shows
+-- the mouse cursor while the key is down: the inventory opens once it's gone.
+local TAP = 0.3
+local tapStart, openUntil
+local function canOpen()
+    return not vgui.CursorVisible() and not gui.IsGameUIVisible() and hook.Run("AdvInv_CanOpen", LocalPlayer()) ~= false
+end
+local function sharedKey(key) return hook.Run("AdvInv_KeyUsedOnHold", key) == true end
+
 hook.Add("Think", "AdvInv_Key", function()
     local key = AdvInv.InventoryKey()
+    if openUntil then
+        if IsValid(AdvInv.dropZone) or RealTime() > openUntil then openUntil = nil
+        elseif canOpen() then openUntil = nil AdvInv.OpenInventory() end
+    end
     -- typing (chat, a text box) doesn't open or close the inventory
     if input.IsKeyDown(key) and not chatOpen and not IsValid(vgui.GetKeyboardFocus()) then
         if not keyReleased then return end
         keyReleased = false
         if IsValid(AdvInv.dropZone) then
+            -- (a shared key: the other menu, seeing the key too, starts from the middle of the screen,
+            -- not from where the cursor was in the inventory)
+            if sharedKey(key) then input.SetCursorPos(ScrW() / 2, ScrH() / 2) end
             AdvInv.CloseInventory()
-        elseif not vgui.CursorVisible() and not gui.IsGameUIVisible()
-            and hook.Run("AdvInv_CanOpen", LocalPlayer()) ~= false then
-            AdvInv.OpenInventory()
+        elseif canOpen() then
+            if sharedKey(key) then tapStart = RealTime() else AdvInv.OpenInventory() end
         end
     else
+        if tapStart and not input.IsKeyDown(key) and RealTime() - tapStart < TAP then
+            openUntil = RealTime() + 0.5
+        end
+        tapStart = nil
         keyReleased = true
     end
 end)

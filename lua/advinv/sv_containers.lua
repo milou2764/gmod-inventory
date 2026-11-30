@@ -509,6 +509,17 @@ I.SlotID = slotID
 
 local SLOT_NAMES = I.SlotYour -- "your helmet"... in the server's language (sh_lang.lua)
 
+-- Gives the weapon of an inventory slot (or of a grenade item taken in hand). The inventory's slots
+-- are the limit on what a player holds: another addon's own weapon limit (TacRP's tacrp_slot_limit,
+-- sv_tacrp.lua) reads ply.AdvInvGivingOwn and leaves it alone. No ammunition: the reserve is the boxes.
+function I.GiveOwnWeapon(ply, class)
+    ply.AdvInvGivingOwn = class
+    local ok, wep = pcall(ply.Give, ply, class, true)
+    ply.AdvInvGivingOwn = nil
+    if not ok then ErrorNoHalt(wep) return end
+    return wep
+end
+
 -- Équipe un objet sur le joueur. contents : contenu d'un sac ou d'un gilet ramassé au sol.
 -- Renvoie true, ou false et la raison.
 function I.Equip(ply, item, contents)
@@ -526,7 +537,7 @@ function I.Equip(ply, item, contents)
         local wep = ply:GetWeapon(info.weaponClass)
         if not IsValid(wep) then
             -- arme sans chargeur (lance-roquettes HL2) : aucune munition offerte
-            wep = ply:Give(info.weaponClass, true) -- no ammo: the magazine is set below, the reserve is the boxes
+            wep = I.GiveOwnWeapon(ply, info.weaponClass) -- no ammo: the magazine is set below, the reserve is the boxes
         end
         -- also a copy he already held (a job's loadout): the slot was empty, so its launcher round is
         -- not the item's, and taking it off later would make it a box

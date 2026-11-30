@@ -222,6 +222,9 @@ chosen by the player (right-click). Configure a weapon by class (shared):
 AdvInv.CarryWeapons = AdvInv.CarryWeapons or {}
 AdvInv.CarryWeapons["my_rifle"] = { default = "sling_up" }                          -- every mode
 AdvInv.CarryWeapons["my_launcher"] = { modes = { "sling_up" }, default = "sling_up" }
+AdvInv.CarryWeapons["my_shield"] = false                                         -- no carry modes: its slot's mount
+AdvInv.Config.UprightOnBack = AdvInv.Config.UprightOnBack or {}
+AdvInv.Config.UprightOnBack["my_shield"] = true                                  -- (client) straight up the back
 AdvInv.CarryWeapons["my_crossbow"] = { default = "sling_up", wide = true } -- with a backpack: in front
 ```
 
@@ -694,8 +697,11 @@ them: use `Equip` / `TakeOff`.
 | `AdvInv_StorageCodeFailed` | server | ply, storage, fails | every 3rd wrong code on a storage |
 | `AdvInv_Changed` | client | holder, cont, entIndex | a container was received (holder can be NULL for an entity not known yet: use entIndex) |
 | `AdvInv_CanOpen` | client | ply | `false`: the inventory doesn't open |
+| `AdvInv_KeyUsedOnHold` | client | key | `true`: holding that key does something else with the weapon in hand (another addon's menu): a tap of the inventory key opens the inventory, a hold is left to the other addon |
 | `AdvInv_PanelCreated` | client | panel, target | adjust the inventory window |
 | `AdvInv_UseItem` | server | ply, item | `false` to forbid using it |
+| (field) | server | `ply.AdvInvGivingOwn` | the weapon class the inventory is giving for its own slot (or a grenade item in hand, `AdvInv.GiveOwnWeapon`): an addon's own weapon limit should let it through, the inventory's slots are the limit (done for TacRP) |
+| `AdvInv_PreDeath` | server | ply, attacker, dmginfo | a player is dying, before the inventory takes anything off him (the weapon in his hands, his grenade weapons): death code that needs them still in his hands runs here, once per death. `AdvInv.DeathHookFirst(name)` moves another addon's `DoPlayerDeath` hook here (ArcCW's and CW 2.0's cooked grenade drops) |
 | `AdvInv_DeathDrop` | server | ply | `false`: nothing stays on the body this time |
 | `AdvInv_DeathBody` | server | ply, body | the body was made |
 | `AdvInv_GearEquipped` | server | ply, cat, item | gear was put in its slot (`item.x`: the state kept with it) |
