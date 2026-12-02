@@ -157,11 +157,15 @@ function I.EmptyUnderbarrel(wep)
     if (wep:Clip2() or 0) > 0 then wep:SetClip2(0) end
 end
 
-function I.UnloadUnderbarrel(ply, wep)
+-- job: the rounds of a job's weapon (job boxes, gone with it: else loaded from the job's rounds and
+-- taken off at a job change or a death they were ordinary boxes to keep, a farm); by default, whether
+-- wep is a job's weapon bound to him now (I.IsBoundJobWeapon)
+function I.UnloadUnderbarrel(ply, wep, job)
     local ammo, n, clear = I.UnderbarrelRounds(wep)
     if not ammo then return 0 end
     clear()
-    I.GiveRounds(ply, ammo, n)
+    if job == nil then job = I.IsBoundJobWeapon and I.IsBoundJobWeapon(ply, wep) or false end
+    I.GiveRounds(ply, ammo, n, job)
     return n
 end
 

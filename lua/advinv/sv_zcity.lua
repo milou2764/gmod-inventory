@@ -218,6 +218,7 @@ local function adopt(ply, key)
     if I.SlotID(ply, cat) > 1 then
         local old, contents = I.TakeOff(ply, cat)
         if old then
+            if I.KeepContentsThatStay then I.KeepContentsThatStay(ply, contents) end -- (a job's, a loadout's)
             local stored = (contents == nil or #contents == 0) and I.Store(ply, old)
             if not stored then I.SpawnItem(old, I.DropPos(ply), contents) end
         end
@@ -504,6 +505,7 @@ local function adoptEquip(ply, class)
     if I.SlotID(ply, cat) > 1 then
         local old, contents = I.TakeOff(ply, cat)
         if old then
+            if I.KeepContentsThatStay then I.KeepContentsThatStay(ply, contents) end -- (a job's, a loadout's)
             local stored = (contents == nil or #contents == 0) and I.Store(ply, old)
             if not stored then I.SpawnItem(old, I.DropPos(ply), contents) end
         end

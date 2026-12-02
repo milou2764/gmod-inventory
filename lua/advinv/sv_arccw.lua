@@ -119,7 +119,7 @@ local function gainsToBoxes(f)
             for name, n in pairs(reserves(o)) do
                 local diff = n - (before[name] or 0)
                 if diff > 0 then
-                    I.GiveRounds(o, name, diff, I.IsBoundJobWeapon and I.IsBoundJobWeapon(o, self))
+                    I.RoundsBack(o, self, name, diff)
                     gained, types[name] = true, true
                 end
             end

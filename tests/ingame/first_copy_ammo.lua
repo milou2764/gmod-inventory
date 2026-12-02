@@ -221,7 +221,7 @@ end
 
 return {
     groupName = "AIS first copy munition",
-    cleanup = function()
+    afterAll = function()
         for _, p in ipairs(player.GetBots()) do
             if p:Nick() == "ais_bot1" then reset(p) end
         end

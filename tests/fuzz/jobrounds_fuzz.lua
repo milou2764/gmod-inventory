@@ -1,6 +1,7 @@
 -- Job rounds fuzzer (test server, bot, DarkRP with dropspawnedweapons off): a bound job SMG and a
 -- personal pistol firing SMG1 (a test SWEP) share one reserve. Random weapon switches, reserve
--- drops (as reloads), unloading the personal weapon, splits, drops of ordinary boxes. Invariants:
+-- drops (as reloads), unloading the personal weapon (what has no room goes down: dropped), splits,
+-- drops of ordinary boxes. Invariants:
 -- job rounds and ordinary rounds never grow; everything removed is counted; with the personal
 -- weapon in hand, job rounds never move. Result in JOBFUZZ.
 local I = AdvInv
@@ -101,7 +102,16 @@ timer.Simple(2, function()
                 what = "draw " .. took .. (jobInHand and " (job in hand)" or " (personal in hand)") seen("draw")
             elseif r <= 70 then
                 local pcat = I.SlotOfWeaponClass(B, "zz_test_pistol_smg1")
-                if pcat then act(I.ACT.UNLOAD, { true, I.CategoryID[pcat] }) end
+                if pcat then
+                    -- (no room left in his containers: the rounds go down at his feet, counted as dropped)
+                    local spawn = I.SpawnItem
+                    I.SpawnItem = function(it, ...)
+                        if it and it.id == bid then dropped = dropped + (it.r or 0) end
+                        return spawn(it, ...)
+                    end
+                    act(I.ACT.UNLOAD, { true, I.CategoryID[pcat] })
+                    I.SpawnItem = spawn
+                end
                 what = "unload personal" seen("unload")
             elseif r <= 82 then
                 local list = I.Get(B, "Uniform")

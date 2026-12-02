@@ -217,6 +217,7 @@ end
 -- the gain branch below leaves those gains to it, and afterwards a window opened for the same type
 -- (a touched ammo entity) is closed, or the same rounds would become boxes twice.
 local converting = {}
+local keeping = {} -- (I.GainsToBoxes: the boxes lose nothing meanwhile)
 function I.BeginGainConversion(ply) converting[ply] = (converting[ply] or 0) + 1 end
 function I.EndGainConversion(ply, types)
     converting[ply] = (converting[ply] or 1) > 1 and converting[ply] - 1 or nil
@@ -227,6 +228,262 @@ function I.EndGainConversion(ply, types)
         end
     end
 end
+
+local function reserves(ply)
+    local t = {}
+    for id = 1, 1024 do
+        local name = game.GetAmmoName(id)
+        if not name then break end
+        t[name] = ply:GetAmmoCount(id)
+    end
+    return t
+end
+
+-- Runs f(...), code of another addon that hands rounds to ply with GiveAmmo or SetAmmo (an ammo pile's
+-- Use, a case's Touch: sv_crunchy.lua). What it adds becomes ammo boxes (the reserve is the boxes, the
+-- next sync would erase rounds outside them); what it takes away is put back (a resupply crate that
+-- sets the reserve to six magazines takes nothing from fuller boxes). Grenades too, as grenade items
+-- (at most 20 a use, as sv_grenades.lua; the sync then sets its baseline). ent: the entity handing
+-- them out. Rounds with no room in his containers fall at his
+-- feet when it was used up (it removed itself: a pile); one that stays (a crate used again and again)
+-- gives only what fits, else each use would leave more boxes on the ground. -> f's results
+function I.GainsToBoxesOf(ent, ply, f, ...)
+    if keeping[ply] or not (IsValid(ply) and ply:IsPlayer() and ply:Alive()) then return f(...) end
+    local before = reserves(ply)
+    I.BeginGainConversion(ply)
+    keeping[ply] = true
+    local r = { pcall(f, ...) }
+    keeping[ply] = nil
+    local types = {}
+    if IsValid(ply) and ply:Alive() then
+        local stays = IsValid(ent) and not ent:IsMarkedForDeletion()
+        local changed = false
+        for id = 1, 1024 do -- (in a fixed order: the first types take the room left)
+            local name = game.GetAmmoName(id)
+            if not name then break end
+            local diff = ply:GetAmmoCount(id) - (before[name] or 0)
+            if diff ~= 0 then changed = true end
+            if diff > 0 then
+                if I.GrenadeOfAmmo and I.GrenadeOfAmmo(name) then diff = math.min(diff, 20) end
+                local left = I.GiveRounds(ply, name, diff, nil, stays)
+                types[name] = true
+                if stays and left > 0 then
+                    local id, c = I.AmmoBoxFor(name)
+                    tell(ply, I.L("msg_no_room_for", id and I.Info(id, c).name or name))
+                end
+            end
+            -- grenades: their reserve back as it was (what it gave is items now), else the sync's
+            -- reconciliation read a lower one as throws and took his grenade items (a crate setting six)
+            if diff ~= 0 and I.GrenadeOfAmmo and I.GrenadeOfAmmo(name) then ply:SetAmmo(before[name] or 0, name) end
+        end
+        if changed then I.SyncAmmo(ply) end -- (a Touch runs every tick while he stands on it)
+    end
+    I.EndGainConversion(ply, types)
+    if not r[1] then error(r[2], 0) end
+    return unpack(r, 2)
+end
+function I.GainsToBoxes(ply, f, ...) return I.GainsToBoxesOf(nil, ply, f, ...) end
+
+-- Rounds he has outside boxes, of a type no box of his rules yet (a loadout's: Sandbox's spawn
+-- ammunition, a DarkRP job's): ply.AdvInvLoose[type] as last seen by the ammo hook below, gains being
+-- made boxes left out. A type the boxes start ruling: those rounds become his loadout reserve, else
+-- the sync erased them (45 loose rounds and a box of 20 left 20).
+-- The loadout reserve (ply.AdvInvLoadoutRounds[type]) is no item: rounds the reserve counts beside his
+-- boxes, used first, gone at death and at a job change (I.RemoveJobItems), never saved, nothing to
+-- drop, give, store or loot, no room taken. While DarkRP binds job items, counted only with a weapon
+-- the job gives (I.IsJobLoadoutWeapon).
+-- loose: their number, when the caller knows it better (the reserve before a gain it converts).
+function I.AdoptLooseRounds(ply, ammo, loose)
+    if not (IsValid(ply) and ply:IsPlayer() and isstring(ammo)) then return end
+    local key = string.lower(ammo)
+    ply.AdvInvAmmoTypes = ply.AdvInvAmmoTypes or {}
+    if ply.AdvInvAmmoTypes[key] then return end
+    ply.AdvInvAmmoTypes[key] = ammo
+    local seen = ply.AdvInvLoose and ply.AdvInvLoose[key]
+    if ply.AdvInvLoose then ply.AdvInvLoose[key] = nil end
+    if I.GrenadeOfAmmo and I.GrenadeOfAmmo(ammo) then return end -- (sv_grenades.lua)
+    if string.StartWith(key, "advinv_") then return end -- (the inventory's own kinds: JMod, ACS)
+    if not ply:Alive() then return end -- (at his death: what he had goes with the reserve)
+    local n = math.min(loose or seen or 0, ply:GetAmmoCount(ammo))
+    if n > 0 then I.AddLoadoutRounds(ply, ammo, n) end
+end
+
+-- (only rounds of ammo boxes: grenades are items of their own, sv_grenades.lua; "advinv_" kinds are
+-- the inventory's own: JMod, ACS)
+local function loadoutKind(ammo)
+    return isstring(ammo) and I.AmmoBoxFor(ammo) ~= nil and not (I.GrenadeOfAmmo and I.GrenadeOfAmmo(ammo))
+        and not string.StartWith(string.lower(ammo), "advinv_")
+end
+
+function I.AddLoadoutRounds(ply, ammo, n)
+    if not (n and n > 0) or not loadoutKind(ammo) then return end
+    local key = string.lower(ammo)
+    -- (a type no box ruled yet: his loose rounds of it first, else the sync erased them)
+    if not (ply.AdvInvAmmoTypes and ply.AdvInvAmmoTypes[key]) then I.AdoptLooseRounds(ply, ammo) end
+    ply.AdvInvLoadoutRounds = ply.AdvInvLoadoutRounds or {}
+    ply.AdvInvLoadoutRounds[key] = (ply.AdvInvLoadoutRounds[key] or 0) + n
+    ply.AdvInvAmmoTypes = ply.AdvInvAmmoTypes or {}
+    ply.AdvInvAmmoTypes[key] = ply.AdvInvAmmoTypes[key] or ammo
+    I.MarkDirty(ply, "Uniform") -- (the sync counts them)
+end
+
+function I.LoadoutRounds(ply, ammo)
+    return ply.AdvInvLoadoutRounds and ply.AdvInvLoadoutRounds[string.lower(ammo)] or 0
+end
+
+-- A loadout's rounds (a spawn, a job change) of a type his boxes rule: they bring his rounds of it up
+-- to the reserve the loadout sets, counted with everything he holds (boxes and loadout reserve), never
+-- more (a respawn without a death, a release from jail give no second set). -> rounds to add
+local function boxRounds(ply, ammo)
+    local n = 0
+    for _, cont in ipairs(I.PLAYER_CONTAINERS) do
+        for _, it in ipairs(I.Get(ply, cont)) do
+            local info = I.Info(it.id, it.c)
+            if info.isBox and sameAmmo(info.ammo, ammo) then n = n + (it.r or 0) end
+        end
+    end
+    return n
+end
+
+local function loadoutTopUp(ply, ammo, newCount)
+    return math.max(newCount - (I.LoadoutRounds(ply, ammo) + boxRounds(ply, ammo)), 0)
+end
+
+-- A weapon his job gives (DarkRP: the job's weapons, the default ones, given by the loadout) or the
+-- job's weapon of an inventory slot. While job items are bound, his loadout reserve is counted only
+-- with one of these in hand: else a personal weapon loaded it and its magazine took it away
+-- (unloaded, dropped), a farm at every respawn. A copy of the job's class in a slot that is not a
+-- job's (bought, looted) is personal.
+function I.IsJobLoadoutWeapon(ply, wep)
+    if not IsValid(wep) then return false end
+    if I.IsBoundJobWeapon and I.IsBoundJobWeapon(ply, wep) then return true end
+    local cat = I.SlotOfWeaponClass and I.SlotOfWeaponClass(ply, wep:GetClass())
+    if cat then return ply.AdvInvJobSlot ~= nil and ply.AdvInvJobSlot[cat] == true end
+    local class = string.lower(wep:GetClass())
+    local job = ply.getJobTable and ply:getJobTable()
+    for _, w in ipairs(istable(job) and istable(job.weapons) and job.weapons or {}) do
+        if isstring(w) and string.lower(w) == class then return true end
+    end
+    local cfg = GAMEMODE and GAMEMODE.Config
+    for _, w in ipairs(cfg and istable(cfg.DefaultWeapons) and cfg.DefaultWeapons or {}) do
+        if isstring(w) and string.lower(w) == class then return true end
+    end
+    return false
+end
+
+local function holdsLoadoutRounds(ply)
+    return ply.AdvInvLoadoutRounds ~= nil and next(ply.AdvInvLoadoutRounds) ~= nil
+end
+
+-- Rounds of his own a job's weapon that is no inventory item holds in its magazine (job items bound):
+-- wep.AdvInvOwnIn[type], added when a load takes his boxes (the ammo hook), and every tick no more than
+-- the magazine holds (shots spend the job's rounds first).
+local ownTracked = setmetatable({}, { __mode = "k" })
+
+local function jobLoadoutWeaponOutside(ply, wep)
+    return IsValid(wep) and I.JobItemsBound and I.JobItemsBound()
+        and not (I.SlotOfWeaponClass and I.SlotOfWeaponClass(ply, wep:GetClass())) and I.IsJobLoadoutWeapon(ply, wep)
+end
+
+local function trackOwnRounds(ply, wep, key, n)
+    if n <= 0 or not jobLoadoutWeaponOutside(ply, wep) then return end
+    local t = wep.AdvInvOwnIn
+    if not t or t.owner ~= ply then
+        t = { owner = ply }
+        wep.AdvInvOwnIn = t
+    end
+    t[key] = (t[key] or 0) + n
+    ownTracked[wep] = true
+end
+
+hook.Add("Tick", "AdvInv_OwnRoundsIn", function()
+    if next(ownTracked) == nil then return end
+    for w in pairs(ownTracked) do
+        local t = IsValid(w) and w.AdvInvOwnIn
+        local left = false
+        if t then
+            local p, s = game.GetAmmoName(w:GetPrimaryAmmoType()), game.GetAmmoName(w:GetSecondaryAmmoType())
+            for k, n in pairs(t) do
+                if k ~= "owner" then
+                    -- (a type in no magazine of this weapon: nothing to give back from it)
+                    local clip = (p and string.lower(p) == k and w:Clip1()) or (s and string.lower(s) == k and w:Clip2()) or 0
+                    local m = math.min(n, math.max(clip, 0))
+                    t[k] = m > 0 and m or nil
+                    left = left or m > 0
+                end
+            end
+        end
+        if not left then
+            if IsValid(w) then w.AdvInvOwnIn = nil end
+            ownTracked[w] = nil
+        end
+    end
+end)
+
+-- Rounds a weapon gives back to the reserve (a magazine taken out, an attachment changing it: the
+-- weapon bases' wrappers, after the base is done) become boxes. Job items bound, a weapon his job
+-- gives that is no inventory item gives his own rounds back as boxes and the rest to his loadout
+-- reserve (the job's, a magazine it came with, one of unknown origin): else taking its magazine out
+-- made the job's ammunition ordinary boxes to give away, at every loadout.
+function I.RoundsBack(ply, wep, ammo, n)
+    if not (n and n > 0) then return end
+    if loadoutKind(ammo) and jobLoadoutWeaponOutside(ply, wep) then
+        local key, t = string.lower(ammo), wep.AdvInvOwnIn
+        local own = (t and t.owner == ply) and math.min(n, t[key] or 0) or 0
+        if own > 0 then
+            t[key] = t[key] - own > 0 and t[key] - own or nil
+            I.GiveRounds(ply, ammo, own, false)
+        end
+        if n - own > 0 then I.AddLoadoutRounds(ply, ammo, n - own) end
+        return
+    end
+    I.GiveRounds(ply, ammo, n, I.IsBoundJobWeapon and I.IsBoundJobWeapon(ply, wep))
+end
+
+-- Is a weapon's code on the call stack (one of its methods, the weapon as self: a magazine loading
+-- itself as it is given)? Else a change inside the gamemode's loadout is the loadout's own (DarkRP's
+-- jobTable.ammo, a job's PlayerLoadout, Sandbox's strip). (The ammo hook runs inside the call.)
+local loadoutWrapper -- (the gamemode's PlayerLoadout, wrapped below: what called it is not in it)
+local function fromWeaponCode(ply)
+    for level = 3, 40 do
+        local info = debug.getinfo(level, "f")
+        if not info or info.func == loadoutWrapper then return false end -- (a cop's unarrest stick...)
+        local name, val = debug.getlocal(level, 1)
+        if name == "self" and isentity(val) and IsValid(val) and val:IsWeapon() and val:GetOwner() == ply then return true end
+    end
+    return false
+end
+
+-- DarkRP's /sleep wake-up giving back what he had (the same job): everything stayed, it is no loadout.
+-- (A job changed meanwhile: DarkRP gives the new job's loadout, which is one.)
+local function sleepRestore(ply)
+    return ply.Sleeping and ply.WeaponsForSleep and ply:GetTable().BeforeSleepTeam == ply:Team()
+end
+
+-- The gamemode's PlayerLoadout running for him (its strip, its gives, its SetAmmo): ply.AdvInvInLoadout.
+-- Nothing is fired there: a loadout lowering the reserve lowers his loadout reserve only.
+local function markLoadout()
+    local gm = GAMEMODE
+    if not gm or not isfunction(gm.PlayerLoadout) then return end
+    -- (already wrapped, this file run again by a Lua refresh: the wrapper it made, kept on the gamemode)
+    if gm.AdvInvLoadoutMarked then loadoutWrapper = loadoutWrapper or gm.AdvInvLoadoutWrapper return end
+    gm.AdvInvLoadoutMarked = true
+    local orig = gm.PlayerLoadout
+    gm.PlayerLoadout = function(self, ply, ...)
+        if not IsValid(ply) then return orig(self, ply, ...) end
+        local was = ply.AdvInvInLoadout
+        ply.AdvInvInLoadout = true
+        local r = { pcall(orig, self, ply, ...) }
+        ply.AdvInvInLoadout = was
+        if not r[1] then error(r[2], 0) end
+        return unpack(r, 2, table.maxn(r))
+    end
+    loadoutWrapper = gm.PlayerLoadout
+    gm.AdvInvLoadoutWrapper = loadoutWrapper
+end
+hook.Add("Initialize", "AdvInv_LoadoutMark", markLoadout)
+hook.Add("InitPostEntity", "AdvInv_LoadoutMark", markLoadout)
+if GAMEMODE then markLoadout() end
 
 -- Réserve du joueur = total des boîtes rangées dans ses contenants.
 -- The weapon in hand for the ammo rules: during a switch's tick, the one being switched to (its
@@ -242,6 +499,18 @@ I.HeldWeapon = held
 function I.SyncAmmo(ply)
     if not ply:Alive() then return end
     if I.ReconcileGrenades then I.ReconcileGrenades(ply) end -- throws first (sv_grenades.lua)
+    -- a box of a type that ruled nothing yet (picked up, looted, moved in): his loose rounds of it
+    -- become boxes first (I.AdoptLooseRounds)
+    local fresh = {}
+    for _, cont in ipairs(I.PLAYER_CONTAINERS) do
+        for _, it in ipairs(I.Get(ply, cont)) do
+            local info = I.Info(it.id, it.c)
+            if info.isBox and info.ammo and not (ply.AdvInvAmmoTypes and ply.AdvInvAmmoTypes[string.lower(info.ammo)]) then
+                fresh[string.lower(info.ammo)] = info.ammo
+            end
+        end
+    end
+    for _, ammo in pairs(fresh) do I.AdoptLooseRounds(ply, ammo) end
     local totals = {}
     local grenadeOf = I.GrenadeOfAmmo
     -- the job's boxes of rounds, while job items are bound: in the reserve only with the job's weapon
@@ -259,6 +528,11 @@ function I.SyncAmmo(ply)
                 ply.AdvInvAmmoTypes[key] = info.ammo
             end
         end
+    end
+    -- his loadout reserve (I.AdoptLooseRounds): with any weapon; while job items are bound, only with a
+    -- weapon the job gives
+    if holdsLoadoutRounds(ply) and (jobRounds or I.IsJobLoadoutWeapon(ply, held(ply))) then
+        for key, n in pairs(ply.AdvInvLoadoutRounds) do totals[key] = (totals[key] or 0) + n end
     end
     -- (types he never held a box of are left alone: a gamemode's loadout reserve, Sandbox's spawn
     -- ammo, a DarkRP job's SetAmmo stay usable as without the inventory)
@@ -293,7 +567,8 @@ end
 -- the job's weapon, I.SyncAmmo), before its Deploy, and again a tick later (a switch another addon
 -- blocked, or delayed by a holster animation).
 hook.Add("PlayerSwitchWeapon", "AdvInv_JobRounds", function(ply, _, newWep)
-    if not (ply.AdvInvJobSlot and next(ply.AdvInvJobSlot) and I.JobItemsBound and I.JobItemsBound()) then return end
+    if not (I.JobItemsBound and I.JobItemsBound()) then return end
+    if not ((ply.AdvInvJobSlot and next(ply.AdvInvJobSlot)) or holdsLoadoutRounds(ply)) then return end
     ply.AdvInvSwitchTo = { wep = newWep, tick = engine.TickCount() }
     I.SyncAmmo(ply)
     timer.Simple(0, function() if IsValid(ply) then I.SyncAmmo(ply) end end)
@@ -301,21 +576,67 @@ end)
 
 -- Recharger (ou tout ce qui baisse la réserve) vide les boîtes, les moins pleines d'abord.
 hook.Add("PlayerAmmoChanged", "AdvInv_Ammo", function(ply, ammoID, oldCount, newCount)
-    if settingAmmo[ply] or guarded(ply) or newCount == oldCount or not ply:Alive() then return end
     local ammo = game.GetAmmoName(ammoID)
-    if I.GrenadeOfAmmo and I.GrenadeOfAmmo(ammo) then return end -- grenades: sv_grenades.lua
+    if not ammo or newCount == oldCount then return end
+    local key = string.lower(ammo)
+    local ruled = ply.AdvInvAmmoTypes and ply.AdvInvAmmoTypes[key]
+    local grenade = I.GrenadeOfAmmo and I.GrenadeOfAmmo(ammo)
+    local ours = settingAmmo[ply] or converting[ply] or keeping[ply]
+    local g = gainAllowed[ply]
+    local allowed = g and g.tick >= engine.TickCount() and sameAmmo(g.ammo, ammo)
+    -- loose rounds of a type no box rules yet: how many he has now (I.AdoptLooseRounds); a gain being
+    -- made boxes is left out, a loss is not (a crate setting the reserve lower)
+    if not ruled and not grenade and not settingAmmo[ply] then
+        ply.AdvInvLoose = ply.AdvInvLoose or {}
+        if not ours then
+            ply.AdvInvLoose[key] = newCount
+        elseif newCount < oldCount then
+            ply.AdvInvLoose[key] = math.min(ply.AdvInvLoose[key] or newCount, newCount)
+        end
+    end
+    -- a loadout's rounds (a spawn, a job change) of a type his boxes rule: loadout boxes, else the sync
+    -- erased them (a cop who once picked up pistol rounds spawned without his job's from then on).
+    -- Before the guard: a gamemode strips the reserve and gives the loadout in one go.
+    -- (DarkRP's /sleep wake-up gives back the reserve he had: his boxes never left, they make it. The
+    -- inventory giving its own weapons back: what a copy brings is no loadout's.)
+    if ruled and not ours and not grenade and not allowed and newCount > oldCount and ply:Alive()
+        and (ply.AdvInvLoadoutUntil or 0) > CurTime() and not (I.ZC and I.ZC.Gamemode())
+        and not sleepRestore(ply) and not ply.AdvInvGivingOwn and not string.StartWith(key, "advinv_")
+        and I.AmmoBoxFor(ammo) then
+        local add = loadoutTopUp(ply, ammo, newCount)
+        if add > 0 then I.AddLoadoutRounds(ply, ammo, add) end
+        I.MarkDirty(ply, "Uniform") -- (the reserve follows: what it gave beyond, gone)
+        return
+    end
+    -- the loadout lowering the reserve inside the gamemode's PlayerLoadout (the job's ammunition below
+    -- an earlier give or below what he holds, a job's own PlayerLoadout): his loadout reserve comes
+    -- down to what it sets, counting his boxes; his boxes are never taken. (The /sleep wake-up's
+    -- loadout: what he had is given back right after, nothing is taken. A weapon loading its magazine
+    -- there pays as usual below.)
+    if ruled and not ours and not grenade and newCount < oldCount and ply.AdvInvInLoadout and ply:Alive()
+        and not (I.ZC and I.ZC.Gamemode()) and not string.StartWith(key, "advinv_") and I.AmmoBoxFor(ammo)
+        and (sleepRestore(ply) or not fromWeaponCode(ply)) then
+        local lr = ply.AdvInvLoadoutRounds
+        if lr and lr[key] and not sleepRestore(ply) then
+            lr[key] = math.min(lr[key], math.max(newCount - boxRounds(ply, ammo), 0))
+            if lr[key] <= 0 then lr[key] = nil end
+        end
+        I.MarkDirty(ply, "Uniform")
+        return
+    end
+    if settingAmmo[ply] or guarded(ply) or not ply:Alive() then return end
+    if grenade then return end -- grenades: sv_grenades.lua
     if newCount > oldCount then
         if converting[ply] then return end -- (the wrapper makes it boxes)
-        local g = gainAllowed[ply]
-        if g and g.tick >= engine.TickCount() and sameAmmo(g.ammo, ammo) then
+        if allowed then
+            I.AdoptLooseRounds(ply, ammo, oldCount) -- (the rounds he had before these)
             I.GiveRounds(ply, ammo, newCount - oldCount)
         elseif I.ZC and I.ZC.Gamemode() and string.lower(ammo) ~= "grenade" and I.AmmoBoxFor(ammo) then
             -- Z-City's gamemode hands munitions out as the reserve (its rounds' loadouts, ammo boxes,
             -- loot menu, a magazine unloaded; the inventory gives its weapons without any): they
             -- become boxes, and the reserve follows the boxes from now on (what had no room lies at
             -- his feet: not in the reserve too). (Its HL2 grenade rounds become its own grenade.)
-            ply.AdvInvAmmoTypes = ply.AdvInvAmmoTypes or {}
-            ply.AdvInvAmmoTypes[string.lower(ammo)] = ammo
+            I.AdoptLooseRounds(ply, ammo, oldCount)
             I.GiveRounds(ply, ammo, newCount - oldCount)
             I.MarkDirty(ply, "Uniform")
         else
@@ -327,10 +648,21 @@ hook.Add("PlayerAmmoChanged", "AdvInv_Ammo", function(ply, ammoID, oldCount, new
         end
         return
     end
+    if keeping[ply] then return end -- (I.GainsToBoxes puts it back)
     local need = oldCount - newCount
     local boxes = {}
     local preferJob = I.IsBoundJobWeapon and I.IsBoundJobWeapon(ply, held(ply)) or false
     local bound = I.JobItemsBound and I.JobItemsBound()
+    -- his loadout reserve first (gone at his death anyway), when it is counted (I.SyncAmmo)
+    local lr = ply.AdvInvLoadoutRounds
+    local fromLr = 0
+    if lr and (lr[key] or 0) > 0 and (not bound or preferJob or I.IsJobLoadoutWeapon(ply, held(ply))) then
+        fromLr = math.min(need, lr[key])
+        lr[key] = lr[key] - fromLr
+        need = need - fromLr
+        if lr[key] <= 0 then lr[key] = nil end
+    end
+    local afterLr = need
     for _, cont in ipairs(I.PLAYER_CONTAINERS) do
         for _, it in ipairs(I.Get(ply, cont)) do
             -- (the job's boxes aren't in the reserve without the job's weapon in hand: I.SyncAmmo)
@@ -352,6 +684,7 @@ hook.Add("PlayerAmmoChanged", "AdvInv_Ammo", function(ply, ammoID, oldCount, new
         need = need - take
         I.MarkDirty(ply, b.cont)
     end
+    if bound and afterLr > need then trackOwnRounds(ply, held(ply), key, afterLr - need) end -- (I.RoundsBack)
     for _, cont in ipairs(I.PLAYER_CONTAINERS) do
         local items = I.Get(ply, cont)
         for k = #items, 1, -1 do
@@ -472,12 +805,39 @@ function I.TakeFromGround(ent, n)
     end
 end
 
--- Drops n identical items at pos: onto an identical stack lying there, else as a new stack
--- (generic weapons are real weapons: one entity each).
+-- Must the item lie on the ground as itself, one entity each, never in a stack? Generic weapons are
+-- real weapons. A whitelisted entity whose own code would run on the whole stack: one that reacts to
+-- touch (Crunchy's herbs and gunpowder combine), or any of them when the Use key and walking over it
+-- use it where it lies (advinv_pickup_entities 0). Else using or combining one took the whole stack.
+-- (The others stay ground stacks: dropping 70 health vials makes one entity, not 70.)
+local pickEntities
+function I.LiesAsItself(item)
+    if item.id == I.GENERIC_WEAPON then return true end
+    if item.id ~= I.GENERIC_ENTITY then return false end
+    pickEntities = pickEntities or GetConVar("advinv_pickup_entities")
+    if pickEntities and not pickEntities:GetBool() then return true end
+    local t = isstring(item.c) and scripted_ents.GetStored(item.c)
+    return t and istable(t.t) and (isfunction(rawget(t.t, "Touch")) or isfunction(rawget(t.t, "StartTouch"))) or false
+end
+
+-- Drops n identical items at pos: onto an identical stack lying there, else as a new stack (or one
+-- entity each: I.LiesAsItself).
 function I.DropStack(item, n, pos)
     if n <= 0 then return end
-    if item.id == I.GENERIC_WEAPON then
-        for _ = 1, n do I.SpawnItem(item, pos) end
+    if I.LiesAsItself(item) then
+        for _ = 1, n do
+            local at = pos
+            if item.id == I.GENERIC_ENTITY then
+                -- onto what lies there (one dropped before): it falls on it as when put down by hand.
+                -- Two made at the same point overlap and never touch (Crunchy's gunpowder never combined)
+                local tr = util.TraceHull({ start = pos + Vector(0, 0, 24), endpos = pos,
+                    mins = Vector(-3, -3, 0), maxs = Vector(3, 3, 3), mask = MASK_SOLID })
+                if tr.Hit and not tr.StartSolid and IsValid(tr.Entity) and not tr.Entity:IsPlayer() then
+                    at = tr.HitPos + Vector(0, 0, 4)
+                end
+            end
+            I.SpawnItem(item, at)
+        end
         return
     end
     local key = I.StackKey(item)
@@ -619,7 +979,10 @@ function I.TakeOff(ply, cat)
             item.j = true
             ply.AdvInvJobSlot[cat] = nil
         end
-        if IsValid(wep) and I.UnloadUnderbarrel then I.UnloadUnderbarrel(ply, wep) end -- (into boxes)
+        -- (into boxes: a job's weapon's into job boxes, its slot no longer says so)
+        if IsValid(wep) and I.UnloadUnderbarrel then
+            I.UnloadUnderbarrel(ply, wep, item.j == true and I.JobItemsBound and I.JobItemsBound() or false)
+        end
         if IsValid(wep) then ply:StripWeapon(info.weaponClass) end
         if I.CarryConfig(id, c) then item.m = ply:GetNWInt(cat .. "Carry", 0) end -- saved with the item
         ply:SetNWInt(cat .. "Carry", I.CARRY_INDEX.stowed)
@@ -980,7 +1343,7 @@ handlers[I.ACT.DROP] = function(ply)
         local may, mayWhy = I.MayLeaveItem(ply, item)
         if not may then return false, mayWhy end
     end
-    if item.id == I.GENERIC_WEAPON then count = math.min(count, 5) end -- one real weapon each
+    if I.LiesAsItself(item) then count = math.min(count, 5) end -- one real weapon or entity each
     local key, first, n = I.StackKey(item), item, 0
     local job = item.j and true or false
     for _ = 1, count do
@@ -1181,6 +1544,21 @@ function I.ContentsMayLeave(ply, cat)
         if not may then return false, why end
     end
     return true
+end
+
+-- A vest or backpack leaving him without the drop's checks (another addon puts its own on): a job's
+-- items in it and what his drop rules keep stay with him (in his other containers, else the pockets),
+-- the rest leaves as ordinary items, as sv_modelgear.lua does.
+function I.KeepContentsThatStay(ply, contents)
+    for k = #(contents or {}), 1, -1 do
+        local it = contents[k]
+        if it.j or not I.MayLeaveItem(ply, it) then
+            table.remove(contents, k)
+            if not I.Store(ply, it) then I.ForceStore(ply, it) end
+        else
+            it.j = nil
+        end
+    end
 end
 
 net.Receive("advinv_act", function(_, ply)

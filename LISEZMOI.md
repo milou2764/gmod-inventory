@@ -84,6 +84,25 @@ le sac ; recharger vide les boîtes (les moins pleines d'abord), une boîte vide
 ramassée complète d'abord les boîtes entamées du même type. Pour une boîte, `ENT.Capacity` reste le
 nombre de munitions qu'elle contient au maximum.
 
+**Munitions de l'équipement de départ** : les munitions données à l'apparition ou par un métier (celles
+du Sandbox, celles d'un métier DarkRP) restent telles quelles dans la réserve tant que le joueur n'a
+aucune boîte de ce type. Quand la première arrive (ramassée, fouillée, un chargeur déchargé, un tas
+utilisé), elles deviennent sa **réserve de départ** au lieu de disparaître, et les munitions d'un
+équipement de départ suivant, d'un type dont il a des boîtes, la rejoignent aussi (elles étaient
+effacées). La réserve de départ n'est pas un objet : elle ne prend pas de place et ne peut être ni
+posée, ni donnée, ni rangée, ni divisée, ni fouillée. Elle compte dans la réserve à côté des boîtes et
+part en premier au tir (avec n'importe quelle arme ; quand DarkRP garde les armes du métier sur le
+joueur, `dropspawnedweapons` désactivé comme par défaut, seulement avec une arme que donne le métier,
+pas avec une arme personnelle, même de la classe du métier ; un chargeur retiré d'une telle arme rend
+ses propres munitions en boîtes et le reste à la réserve de départ, les tirs dépensant d'abord celles
+du métier). Un équipement de départ complète : compté avec tout ce qu'il a de ce type, il ne donne
+jamais plus que la réserve qu'il fixe, et un équipement de départ qui en fixe moins ne prend jamais
+les siennes (une réapparition sans mort, une sortie de prison, un changement de métier qui garde ce
+qu'il a ramassé ; le réveil du `/sleep` de DarkRP dans le même métier ne donne ni ne prend rien, ses
+munitions sont restées). Elle disparaît à la mort (pas sur le corps), au changement de métier
+et au chargement d'un autre personnage, et n'est jamais enregistrée : réapparaître ou changer de métier
+ne donne pas de munitions à garder.
+
 **Piles** : les objets identiques d'un contenant (même objet, mêmes munitions, même blindage)
 forment une seule case avec leur nombre. Glisser déplace un objet ; le clic droit ajoute « Tout
 ranger dans... » et « Tout déposer » (le serveur s'arrête quand il n'y a plus de place).
@@ -215,6 +234,10 @@ python carry_sheets.py dossier --pairs models/player/alyx.mdl   # lance-roquette
   une nouvelle boîte.
 - Les objets identiques déposés ensemble forment une seule pile au sol, et un objet déposé sur une
   pile identique la rejoint. Prendre une pile en prend autant qu'il y a de place ; le reste reste.
+  Les armes sont posées une entité chacune, comme les entités d'autres addons dont le propre code
+  agirait sur toute la pile : celles qui réagissent au contact (les herbes et la poudre de Crunchy
+  se combinent), et toutes quand la touche Utiliser les utilise là où elles sont
+  (`advinv_pickup_entities 0`). Elles sont posées sur ce qui est là, pour qu'elles se touchent.
 - Regarder un objet au sol affiche son nom, combien il y en a, ses munitions, son encombrement et la
   touche pour le prendre (le corps d'un joueur mort : son nom et la touche pour le fouiller). Les
   joueurs qui veulent plus d'immersion désactivent ce texte : Options > Advanced Inventory >
@@ -483,6 +506,30 @@ DarkRP compris : cela marche partout où ils sont ; son propre mode de jeu (zcit
 - le menu Q de Z-City reçoit « Inventaire » et la touche qui l'ouvre (`advinv_keys` : ses serveurs
   réservent le menu de spawn aux admins). Z-City ralentit déjà les joueurs selon ce qu'ils portent :
   laisser `advinv_load_slowdown` désactivé.
+
+## Crunchy's Ultimate Item Pickups
+
+Avec [Crunchy's Ultimate Item Pickups](https://steamcommunity.com/sharedfiles/filedetails/?id=2690914262)
+(sa version Legacy) installé (`lua/advinv/sh_crunchy.lua`, `sv_crunchy.lua` ; la liste de ses objets,
+`sh_crunchy_data.lua`, est faite par `tools/crunchy_items.py` à partir de l'addon) :
+
+- **ses soins, armures, nourritures et médicaments (115) vont dans les poches** avec Utiliser, comme
+  la trousse de soins HL2, avec un encombrement selon le genre (cachets 1, bandages 2, conserves 4,
+  trousses 10, gilets 15 à 20, l'exosquelette 40). Utilisé depuis l'inventaire, chacun fait
+  exactement ce qu'il fait là où il est posé (son propre Utiliser : sa quantité, sa limite, le
+  surplus de santé de la nourriture, son son) ; celui qui ne ferait rien (santé déjà pleine) reste ;
+- ses ingrédients d'artisanat (herbes, poudre, fluide chimique) sont aussi des objets ; posés l'un
+  sur l'autre, ils se combinent comme avant ;
+- **les munitions de ses tas de munitions, caisses universelles et caisses de ravitaillement vont
+  dans des boîtes de munitions** : avant, un joueur qui avait des boîtes de ces munitions les perdait
+  au comptage suivant. Ce qui n'a pas de place tombe à ses pieds quand le tas ou la caisse est
+  épuisé ; une caisse de ravitaillement (elle reste, et sert encore et encore) ne donne que ce qui
+  rentre, complète les boîtes jusqu'à six chargeurs et ne prend jamais de munitions à des boîtes plus
+  pleines (une grenade en main : des grenades de la même façon) ; ses entités placées par la carte ou
+  remises par un addon de persistance font de même ;
+- ses caisses de butin et unités de ravitaillement restent dans le monde ; ce qui en tombe se ramasse.
+
+Rien ne change quand il n'est pas installé.
 
 ## Addons du Workshop compatibles
 

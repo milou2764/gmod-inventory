@@ -326,6 +326,64 @@ return {
         },
 
         {
+            name = "job items bound, a job's M4 that is no inventory item: a smaller magazine gives the job's rounds back to the loadout reserve, his own as boxes",
+            when = function() return have() and DarkRP ~= nil and RPExtraTeams ~= nil end,
+            async = true, timeout = 8,
+            func = function()
+                local p = testBot("ais_bot1")
+                reset(p)
+                p.AdvInvLoadoutRounds = nil
+                local cfg, job = GAMEMODE.Config, RPExtraTeams[p:Team()]
+                local dsw, jobWeapons = cfg.dropspawnedweapons, job.weapons
+                cfg.dropspawnedweapons = false
+                local list = {}
+                for _, c in ipairs(jobWeapons or {}) do list[#list + 1] = c end
+                list[#list + 1] = "tacrp_m4"
+                job.weapons = list
+                I.GiveRounds(p, "smg1", 1) I.SyncAmmo(p) -- (SMG1 is boxes)
+                for _, cont in ipairs(I.PLAYER_CONTAINERS) do I.Set(p, cont, {}) end
+                I.SyncAmmo(p)
+                local w = p:Give("tacrp_m4", true) -- the job's, as its loadout gives it: no inventory item
+                inHand(p, "tacrp_m4")
+                local s = slotFor(w, "perk_extendedmag")
+                w:Attach(s, "acc_extmag_rifle", true)
+                local cap = w:GetCapacity()
+                w:SetClip1(cap) -- the magazine it came with: the job's
+                w:Detach(s, true)
+                local base = w:GetCapacity()
+                local d = cap - base
+                local r = { jobBack = I.LoadoutRounds(p, "smg1"), jobBoxes = boxes(p, "smg1") }
+                -- his own rounds loaded after the job's: they come back as boxes
+                I.GiveRounds(p, "smg1", d)
+                I.SyncAmmo(p)
+                r.reserve = p:GetAmmoCount("smg1")
+                timer.Simple(0.2, function() -- (out of the 2 ticks the reset's strip guards)
+                w:SetClip1(0)
+                w:Attach(s, "acc_extmag_rifle", true)
+                p:SetAmmo(0, "smg1") -- a load: the job's d first, then his d
+                w:SetClip1(2 * d)
+                timer.Simple(0.2, function()
+                    r.loadedOwn = boxes(p, "smg1")
+                    w:SetClip1(cap) -- (and rounds the magazine came with: the job's)
+                    w:Detach(s, true)
+                    r.ownBoxes, r.ownLoadout = boxes(p, "smg1"), I.LoadoutRounds(p, "smg1")
+                    cfg.dropspawnedweapons, job.weapons = dsw, jobWeapons
+                    reset(p)
+                    p.AdvInvLoadoutRounds = nil
+                    expect(d > 0).to.beTrue()
+                    expect(r.jobBack).to.equal(d)
+                    expect(r.jobBoxes).to.equal(0)
+                    expect(r.reserve).to.equal(2 * d)
+                    expect(r.loadedOwn).to.equal(0)
+                    expect(r.ownBoxes).to.equal(d)
+                    expect(r.ownLoadout).to.equal(0)
+                    done()
+                end)
+                end)
+            end,
+        },
+
+        {
             name = "a munition change (M320 buckshot): the old round comes back as a box, unloading gives buckshot",
             when = have,
             func = function()

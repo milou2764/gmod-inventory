@@ -80,6 +80,22 @@ backpack; reloading empties the boxes (least full first), and an empty box disap
 picked up first tops up the started boxes of the same type. For a box, `ENT.Capacity` stays the
 maximum number of rounds it holds.
 
+**Loadout rounds**: rounds a spawn or a job gives (Sandbox's spawn ammo, a DarkRP job's) stay in the
+reserve as they are while the player holds no box of that type. When the first box comes (picked up,
+looted, a magazine unloaded, a pile used), they become his **loadout reserve** instead of vanishing,
+and a later loadout's rounds of a type he holds boxes of join it too (they were erased). The loadout
+reserve is no item: it takes no room and can't be dropped, given, stored, split or looted. It is
+counted in the reserve beside the boxes and fired first (with any weapon; while DarkRP keeps job
+weapons on the player, `dropspawnedweapons` off as by default, only with a weapon the job gives,
+not with a personal one, even of the job's class; a magazine taken out of such a weapon gives his
+own rounds back as boxes and the rest to the loadout reserve, shots spending the job's rounds first).
+A loadout tops up: counted with everything he holds of that type, it never gives more than the
+reserve it sets, and a loadout setting less never takes his own rounds (a respawn without a
+death, a release from jail, a job change keeping what he picked up; DarkRP's `/sleep` wake-up in the
+same job gives nothing and takes nothing, his rounds stayed). It is gone at death
+(not on the body), at a job change and when another character is loaded, and never saved:
+respawning or changing job gives no rounds to keep.
+
 **Stacks**: identical items in a container (same item, same ammo, same armor) show as one tile with
 a count. Dragging moves one; right-click adds "Store all in..." and "Drop all" (the server stops when
 there is no more room).
@@ -202,6 +218,10 @@ python carry_sheets.py out_dir --pairs models/player/alyx.mdl   # launcher + pri
 - Right-click an ammo box > **Split the box...**: the chosen rounds go into a new box.
 - Identical items dropped together lie as one stack on the ground, and items dropped onto an
   identical stack join it. Taking a stack takes as many as there is room for; the rest stays.
+  Weapons lie one entity each, and so do other addons' entities whose own code would run on the
+  whole stack: those that react to touch (Crunchy's herbs and gunpowder combine), and all of them
+  when the Use key uses them where they lie (`advinv_pickup_entities 0`). They are dropped onto
+  what lies there, so that they touch.
 - Looking at an item on the ground shows its name, how many there are, its rounds and mass, and
   the key that takes it (a dead player's body: his name and the key that searches it). Players
   who want more immersion turn this text off: Options > Advanced Inventory > Inventory: more,
@@ -446,6 +466,28 @@ this works wherever they do; its own gamemode (zcity) adds the rounds.
 - Z-City's Q menu gets "Inventory" and the key that opens it (`advinv_keys`: its servers keep the
   spawn menu to admins). Z-City already slows players down by what they carry: leave
   `advinv_load_slowdown` off there.
+
+## Crunchy's Ultimate Item Pickups
+
+With [Crunchy's Ultimate Item Pickups](https://steamcommunity.com/sharedfiles/filedetails/?id=2690914262)
+(its Legacy version) installed (`lua/advinv/sh_crunchy.lua`, `sv_crunchy.lua`; the list of its items,
+`sh_crunchy_data.lua`, is made by `tools/crunchy_items.py` from the addon):
+
+- **its health, armour, food and medicine (115) go into the pockets** with Use, like the HL2 health
+  kit, at a mass by kind (pills 1, bandages 2, cans 4, medkits 10, vests 15 to 20, the exosuit 40).
+  Used from the inventory, each one does exactly what it does where it lies (its own Use: its amount,
+  its limit, food's overheal, its sound); one that would do nothing (health already full) stays;
+- its crafting ingredients (herbs, gunpowder, chem fluid) are items too; dropped onto each other
+  they combine as before;
+- **the rounds of its ammunition piles, universal cases and resupply crates become ammo boxes**:
+  before, a player who kept boxes of that ammunition lost them at the next count. What has no room
+  falls at his feet when the pile or case is used up; a resupply crate (it stays, and can be used
+  again and again) gives only what fits, tops the boxes up to six magazines and never takes rounds
+  from fuller ones (frags in hand: grenade items the same way); its entities placed by the map or
+  brought back by a persistence addon behave the same;
+- its loot crates and supply units stay in the world; what falls out of them can be picked up.
+
+Nothing changes when it is not installed.
 
 ## Compatible Workshop addons
 

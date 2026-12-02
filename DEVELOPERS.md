@@ -272,10 +272,48 @@ on a body and in saves: see the hooks `AdvInv_GearEquipped` / `AdvInv_GearTakenO
   the reserve, like the ArcCW and CW 2.0 adapters) wraps the call in
   `AdvInv.BeginGainConversion(ply)` / `AdvInv.EndGainConversion(ply, { [ammoType] = true })`, so the
   same rounds are not made boxes twice.
+- Loadout rounds: the rounds a player has outside boxes (`ply.AdvInvLoose[type]`, kept by the ammo
+  hook) become his loadout reserve (`ply.AdvInvLoadoutRounds[type]`, no item) when a type first gets
+  boxes: `AdvInv.AdoptLooseRounds(ply, ammo[, loose])`, called by `AdvInv.GiveRounds` and the sync;
+  `AdvInv.AddLoadoutRounds(ply, ammo, n)`, `AdvInv.LoadoutRounds(ply, ammo)`. The sync counts it beside
+  the boxes, a reserve decrease takes from it first; while DarkRP binds job items, only with
+  `AdvInv.IsJobLoadoutWeapon(ply, wep)` in hand (the job's weapons or `DefaultWeapons` given by the
+  loadout, the job's slot weapon; a copy in a slot that is not a job's is personal).
+  `AdvInv.RemoveJobItems` (death, job change) clears it and syncs at once; `AdvInv.Clear` (a character
+  load, job isolation) clears it too. A loadout's rounds (gains in the second after a spawn or
+  `PlayerLoadout`, of a type in boxes) top up to the reserve the loadout sets, counting boxes and
+  loadout reserve; inside the gamemode's `PlayerLoadout` (wrapped: `ply.AdvInvInLoadout`) a drop that
+  is not his weapon's code (none of his weapons as `self` on the call stack below the loadout's call:
+  DarkRP's `jobTable.ammo`, a job's own `PlayerLoadout`, Sandbox's strip, even when a cop's unarrest
+  stick ran it) lowers the loadout reserve only, never boxes; a weapon loading its
+  magazine there pays as usual. Only ammo-box kinds have a loadout reserve (not grenades, not
+  `advinv_` kinds), and adding to it registers the type after its loose rounds. DarkRP's `/sleep` wake-up in the same job
+  (`ply.WeaponsForSleep`, `BeforeSleepTeam == Team()`) is no loadout and takes nothing. Code that converts a reserve
+  gain into boxes must wrap it in `BeginGainConversion` / `EndGainConversion` (or `GainsToBoxes`):
+  else the gain is counted once as loose rounds and once as boxes. A vest or backpack leaving the
+  player without the drop's checks (another addon putting its own on): `AdvInv.KeepContentsThatStay(ply,
+  contents)` keeps the job's items and what may not leave.
+- Rounds a weapon base gives back from a magazine (unload, attachment): `AdvInv.RoundsBack(ply, wep,
+  ammo, n)`, not `GiveRounds`, and only once the base is done with the magazine: while job items are
+  bound, a job weapon that is no inventory item gives the player's own rounds back as boxes
+  (`wep.AdvInvOwnIn`, added when a load takes his boxes, lowered every tick to what the magazine
+  holds: shots spend the job's rounds first) and the rest to the loadout reserve. A weapon re-created
+  (DarkRP's `/sleep` wake-up) has no record: its magazine counts as the job's.
+- Another addon's code that hands rounds out without saying which (an entity's Use or Touch calling
+  `GiveAmmo` or `SetAmmo` for the weapon in hand): `AdvInv.GainsToBoxes(ply, f, ...)` runs `f(...)`,
+  makes every gain boxes (into the containers, else on the ground) and puts back any loss (a crate
+  that sets the reserve to a level takes nothing from fuller boxes). Nested calls count once.
+  `AdvInv.GainsToBoxesOf(ent, ply, f, ...)`: the same for an entity's own code; rounds with no room
+  fall on the ground only if `ent` removed itself (a pile used up), one that stays (a crate used
+  again and again) gives only what fits. Grenades handed out the same way become grenade items (at
+  most 20 a call) and their reserve is put back first, so the sync never reads a crate setting it
+  lower as throws. `sv_crunchy.lua` wraps the Use / Touch of Crunchy's ammunition entities with it,
+  the classes and the entities that existed before (placed by the map, brought back by persistence).
 - A weapon's ammunition and magazine size as a weapon table declares them: `AdvInv.SwepAmmo(swep)`,
   `AdvInv.SwepClipSize(swep)` (shared; `SWEP.Primary`, or ARC9's `SWEP.Ammo` / `SWEP.ClipSize`).
 - Rounds in an underbarrel launcher (`Clip2`, ArcCW UBGL, CW 2.0's M203) are not kept in the
-  item: they go into boxes when the weapon leaves its slot (`AdvInv.UnloadUnderbarrel(ply, wep)`),
+  item: they go into boxes when the weapon leaves its slot (`AdvInv.UnloadUnderbarrel(ply, wep[, job])`:
+  a job's weapon's into job boxes, gone with it),
   and a weapon the inventory gives starts with an empty launcher.
 
 ## Things that are not items: generic items
@@ -293,6 +331,8 @@ AdvInv.PickupWhitelist["my_medkit"] = { name = "Medkit", model = "models/...", m
                                                        -- a world entity taken with Use (ID 103)
 AdvInv.PickupConvert["item_ammo_smg1"] = "advinv_ammo_smg1"  -- becomes that registered item
 AdvInv.Consumables["my_medkit"] = { health = 40 }      -- what using it does
+AdvInv.Consumables["their_medkit"] = { entity = true } -- its own Use runs (on an unseen copy at the
+                                                       -- player); used up only if it removed itself
 AdvInv.ConsumableWeapons["my_bandage"] = "my_bandage_ammo"  -- a consumable weapon used up one round
                                                        -- per use: grenade-like items (sh_consumables_ext.lua)
 AdvInv.NoUnload["my_ration_swep"] = true               -- its magazine holds uses: never unloaded

@@ -89,12 +89,19 @@ local function setup()
                 t.Use = function(self, activator, caller, ...)
                     if not (IsValid(activator) and activator:IsPlayer()) then return use(self, activator, caller, ...) end
                     local before = ammoCounts(activator)
-                    local r = { use(self, activator, caller, ...) }
+                    I.BeginGainConversion(activator) -- (its gains are not loose rounds: I.AdoptLooseRounds)
+                    local r = { pcall(use, self, activator, caller, ...) }
+                    local types = {}
                     for name, n in pairs(ammoCounts(activator)) do
                         local gained = n - (before[name] or 0)
-                        if gained > 0 then I.GiveRounds(activator, name, gained) end
+                        if gained > 0 then
+                            I.GiveRounds(activator, name, gained)
+                            types[name] = true
+                        end
                     end
-                    return unpack(r)
+                    I.EndGainConversion(activator, types)
+                    if not r[1] then error(r[2], 0) end
+                    return unpack(r, 2)
                 end
             end
         end
@@ -114,7 +121,7 @@ hook.Add("PreRegisterSWEP", "AdvInv_CW2", function(swep, class)
             I.BeginGainConversion(owner)
             local r = { pcall(unload, self, ...) }
             local gained = IsValid(owner) and owner:GetAmmoCount(ammo) - before or 0
-            if gained > 0 then I.GiveRounds(owner, ammo, gained, I.IsBoundJobWeapon and I.IsBoundJobWeapon(owner, self)) end
+            if gained > 0 then I.RoundsBack(owner, self, ammo, gained) end
             I.EndGainConversion(owner, gained > 0 and { [ammo] = true } or nil)
             if not r[1] then error(r[2], 0) end
             return unpack(r, 2)

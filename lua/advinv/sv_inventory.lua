@@ -63,6 +63,7 @@ end
 function I.Clear(ply)
     stripInventoryWeapons(ply)
     resetSlots(ply)
+    ply.AdvInvLoadoutRounds = nil -- (another character, another job's inventory: sv_containers.lua)
 end
 
 -- Starting inventory: nothing equipped, empty pockets.
@@ -106,6 +107,10 @@ function I.RemoveJobItems(ply)
         end
     end
     ply.AdvInvJobAmmoGone = gone
+    -- his loadout reserve too (the next loadout gives it again), and the reserve without them at once:
+    -- the new job's SetAmmo compares with it (else it read as rounds spent, taken from his own boxes)
+    ply.AdvInvLoadoutRounds = nil
+    if ply:Alive() and I.SyncAmmo then I.SyncAmmo(ply) end
 end
 
 local function slotOfClass(ply, class)

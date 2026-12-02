@@ -63,7 +63,11 @@ local function throwingDeath(cwFirst)
             hook.Remove("OnEntityCreated", "AdvInvTest_CW2Nade")
             RunConsoleCommand("advinv_death_drop", tostring(oldMode))
             for _, c in ipairs({ "cw_grenade_thrown", "cw_grenade_unthrown", "cw_ar15" }) do
-                for _, e in ipairs(ents.FindByClass(c)) do if not IsValid(e:GetOwner()) then e:Remove() end end
+                for _, e in ipairs(ents.FindByClass(c)) do
+                    -- (a live grenade too, its thrower's or not: else it goes off later, after the bot
+                    -- is gone, and CW 2.0's BlastDamage errors on the missing attacker)
+                    if c ~= "cw_ar15" or not IsValid(e:GetOwner()) then e:Remove() end
+                end
             end
             for body in pairs(I.Bodies or {}) do if IsValid(body) then body:Remove() end end
         end

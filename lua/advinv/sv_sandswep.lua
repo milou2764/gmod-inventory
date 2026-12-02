@@ -85,7 +85,7 @@ local function account(o, w, delta)
             end)
         end
     else
-        I.GiveRounds(o, ammo, delta, I.IsBoundJobWeapon and I.IsBoundJobWeapon(o, w))
+        I.RoundsBack(o, w, ammo, delta)
         I.SyncAmmo(o)
     end
 end

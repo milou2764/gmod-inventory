@@ -122,7 +122,7 @@ local function gainsToBoxes(f)
                 local diff = n - (before[name] or 0)
                 -- (grenades: their own reconciliation makes them items, sv_grenades.lua)
                 if diff > 0 and not (I.GrenadeOfAmmo and I.GrenadeOfAmmo(name)) then
-                    I.GiveRounds(o, name, diff, I.IsBoundJobWeapon and I.IsBoundJobWeapon(o, self))
+                    I.RoundsBack(o, self, name, diff)
                     gained, types[name] = true, true
                 end
             end

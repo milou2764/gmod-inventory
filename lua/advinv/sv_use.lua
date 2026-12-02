@@ -25,6 +25,23 @@ function I.UseItem(ply, item)
         local t = I.EntTable(item.id)
         return t:OnUseItem(ply, item) == true
     end
+    if use.entity then
+        -- another addon's pickup (sh_crunchy.lua): its own Use, as if used where it lay, on a copy
+        -- made unseen at the player; used up when it removed itself (else it did nothing: the item stays)
+        local ent = isstring(item.c) and ents.Create(item.c)
+        if not IsValid(ent) then return false, I.L("use_cannot") end
+        ent:SetPos(ply:WorldSpaceCenter())
+        ent:SetNoDraw(true)
+        ent:Spawn()
+        ent:Activate()
+        ent:SetNoDraw(true)
+        ent:SetNotSolid(true)
+        local fine, err = pcall(ent.Use, ent, ply, ply, USE_ON, 1)
+        if not fine then ErrorNoHalt(tostring(err) .. "\n") end
+        local used = not IsValid(ent) or ent:IsMarkedForDeletion()
+        if not used then ent:Remove() return false, I.L("use_not_needed") end
+        return true
+    end
     local hp, maxHp = ply:Health(), ply:GetMaxHealth()
     local ar, maxAr = ply:Armor(), (ply.GetMaxArmor and ply:GetMaxArmor() or 100)
     local gainHp = math.max(math.min((use.health or 0), maxHp - hp), 0)
@@ -76,6 +93,10 @@ function I.GiveRounds(ply, ammo, rounds, job, noGround)
     -- there and in the box on the ground (a type he had never held a box of)
     local isPlayer = IsValid(ply) and ply:IsPlayer()
     if isPlayer then
+        -- (his loose rounds of it first: I.AdoptLooseRounds registers the type)
+        if not (ply.AdvInvAmmoTypes and ply.AdvInvAmmoTypes[string.lower(ammo)]) and I.AdoptLooseRounds then
+            I.AdoptLooseRounds(ply, ammo)
+        end
         ply.AdvInvAmmoTypes = ply.AdvInvAmmoTypes or {}
         ply.AdvInvAmmoTypes[string.lower(ammo)] = ply.AdvInvAmmoTypes[string.lower(ammo)] or ammo
     end
