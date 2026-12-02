@@ -29,6 +29,7 @@ playermodel addon; the gear of that addon becomes items any playermodel can wear
 | [PMC gear](https://steamcommunity.com/sharedfiles/filedetails/?id=3845180794) | caps, helmets with goggles or visor, gas masks, night vision, headset, packs, belt kits | PMC Pack Redux |
 | [Dying Light gear](https://steamcommunity.com/sharedfiles/filedetails/?id=3845686599) | combat helmet, cap, gas mask, respirator, masks, balaclava, goggles, T.E.A.R. rig and bag | Dying Light Security forces |
 | [Escape From Tarkov PMC gear](https://steamcommunity.com/sharedfiles/filedetails/?id=3845686657) | MICH, ULACH, FAST MT and Altyn helmets, caps, balaclavas, GP-7 gas mask, ComTac headset, glasses, six vests, two packs | EFT PMC playermodels [Redux] |
+| [Fallout 4 marine armour](https://steamcommunity.com/sharedfiles/filedetails/?id=3849853987) | marine combat helmet, chest piece, arm guards, leg guards (male and female cuts), bent with the body | Marine Combat Armors (Fallout 4) |
 
 ## Language
 

@@ -31,6 +31,7 @@ peut porter) :
 | [PMC gear](https://steamcommunity.com/sharedfiles/filedetails/?id=3845180794) | casquettes, casques à lunettes ou visière, masques à gaz, vision nocturne, casque radio, sacs, ceinturons | PMC Pack Redux |
 | [Dying Light gear](https://steamcommunity.com/sharedfiles/filedetails/?id=3845686599) | casque de combat, casquette, masque à gaz, demi-masque respiratoire, masques, cagoule, lunettes, harnais et sacoche T.E.A.R. | Dying Light Security forces |
 | [Escape From Tarkov PMC gear](https://steamcommunity.com/sharedfiles/filedetails/?id=3845686657) | casques MICH, ULACH, FAST MT et Altyn, casquettes, cagoules, masque à gaz GP-7, casque radio ComTac, lunettes, six gilets, deux sacs | EFT PMC playermodels [Redux] |
+| [Fallout 4 marine armour](https://steamcommunity.com/sharedfiles/filedetails/?id=3849853987) | casque de combat de marine, plastron, protège-bras, protège-jambes (coupes homme et femme), pliés avec le corps | Marine Combat Armors (Fallout 4) |
 
 (English documentation: `README.md`.)
 
