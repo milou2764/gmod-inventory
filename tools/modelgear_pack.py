@@ -11,7 +11,9 @@ For each item of a pack (modelgear_packs.py) it measures, in the pose the game d
   - its fit on every playermodel of a list, transferred from the playermodel it comes from: headgear
     in the eyes frame, by the skull's size, top on the top of the skull; vests and backpacks in their
     spine bone's frame, by the chest's girth (playermodels with that gear in their mesh get none);
-  - on the pack's own playermodels, the bodygroups that show it (AdvInv.ModelGear items: no prop).
+  - on the pack's own playermodels, the bodygroups that show it (AdvInv.ModelGear items: no prop);
+  - an item that "bend"s with the body (armour over the torso and the limbs): drawn bonemerged, each bone
+    it is skinned to corrected for each playermodel (bonefit.py), no rigid fit.
 Writes the extension's Lua (lua/autorun/advinv_ext_<pack>.lua).
 
     python modelgear_pack.py <pack> <playermodels.txt> <out.lua> [--preview out.jpg]
@@ -20,6 +22,7 @@ Needs MDL_EXTRA_DIRS (see fit_compat.py).
 """
 import math
 import struct
+import time
 import os
 import sys
 from pathlib import Path
@@ -29,6 +32,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import anim0  # noqa: E402
 import builtin_gear  # noqa: E402
+import bonefit  # noqa: E402
 import fit_compat as fc  # noqa: E402
 import fit_items as fi  # noqa: E402
 import fit_locks  # noqa: E402
@@ -137,6 +141,50 @@ def split_pieces(V, min_gap=2.0, keep=0.3):
     return [(n, mid, -n * close), (-n, -mid, n * close)]
 
 
+def surface_samples(V, T, step=0.5):
+    """Points over the triangles T of vertices V, about step apart (large flat plates have few vertices)."""
+    out = [V]
+    for a, b, c in T[:, :3]:
+        pa, pb, pc = V[a], V[b], V[c]
+        n = int(max(np.linalg.norm(pb - pa), np.linalg.norm(pc - pa), np.linalg.norm(pc - pb)) / step)
+        if n < 2:
+            continue
+        u, v = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
+        keep = u + v <= n
+        u, v = u[keep][:, None] / n, v[keep][:, None] / n
+        out.append(pa + u * (pb - pa) + v * (pc - pa))
+    return np.vstack(out)
+
+
+def back_thickness(gear, body, neck, band=6.0, down=(4.0, 18.0), cover=0.5, near=2.5):
+    """How far worn gear stands off the back over the shoulder blades, where slung weapons rest (as
+    tools/vest_back.py measures the compatible vests): per 1-unit cell of a band either side of the
+    spine, from down[0] to down[1] under the neck, the backmost gear point against the backmost body
+    point around it; the median, or 0 when the gear covers less than cover of the band (a chest rig's
+    straps). Posed as drawn: the soldier faces +x."""
+    back, side = np.array([-1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
+    cx, top, bottom = neck @ side, neck[2] - down[0], neck[2] - down[1]
+    g = {}
+    s, z, b = gear @ side - cx, gear[:, 2], gear @ back
+    keep = (np.abs(s) <= band) & (z <= top) & (z >= bottom)
+    for i, j, v in zip(np.floor(s[keep]).astype(int), np.floor(z[keep]).astype(int), b[keep]):
+        g[(i, j)] = max(g.get((i, j), -np.inf), v)
+    s, z, b = body @ side - cx, body[:, 2], body @ back
+    gaps, cells = [], 0
+    for i in range(int(-band), int(band) + 1):
+        for j in range(int(np.floor(bottom)), int(np.floor(top)) + 1):
+            close = (s - (i + 0.5)) ** 2 + (z - (j + 0.5)) ** 2 <= near ** 2
+            if not close.any():
+                continue
+            cells += 1
+            bb = b[close].max()
+            if (i, j) in g and g[(i, j)] > bb - 0.5:
+                gaps.append(g[(i, j)] - bb)
+    if not gaps or len(gaps) / max(1, cells) < cover:
+        return 0.0
+    return max(0.0, round(float(np.median(gaps)), 1))
+
+
 def posed_bones(model):
     """World matrices (posed, as drawn) and the reference ones, by bone name."""
     names = [b["name"] for b in refbody.bones(model)]
@@ -145,10 +193,35 @@ def posed_bones(model):
     return {n: (pose[k], ref[k]) for k, n in enumerate(names)}
 
 
-def transfer_helmet(src, src_bones, V, target, lift=0.0):
+FACE_CLEAR = 0.25  # (units) a closed helmet's front (visor, mask) stands that far at least in front of the face
+FACE_PUSH_MAX = 2.0  # moved forward by that much at most
+FACE_CELL = 0.5
+
+
+def face_push(H, head):
+    """How far forward (eyes frame x) a closed helmet H must go for the face (head, eyes frame) to stay
+    behind its front, plus FACE_CLEAR: along each line straight ahead (a FACE_CELL grid across the face),
+    where the helmet has a front in front of the eyes, the face's front against the helmet's (a citizen's
+    nose came through the marine's visor: the helmet, sized by the skull, sat as close to his face as to
+    the marine's flat one)."""
+    def front(P):
+        out = {}
+        for c, x in zip(map(tuple, np.floor(P[:, 1:3] / FACE_CELL).astype(int)), P[:, 0]):
+            if x > out.get(c, -1e9):
+                out[c] = x
+        return out
+    hf, bf = front(H), front(head)
+    out = [bf[c] - hf[c] for c in hf if c in bf and hf[c] > 0.5 and bf[c] > 0]
+    if not out:
+        return 0.0
+    return float(np.clip(np.percentile(out, 99) + FACE_CLEAR, 0.0, FACE_PUSH_MAX))
+
+
+def transfer_helmet(src, src_bones, V, target, lift=0.0, face=None):
     """Attach on target's head: the gear in the source's eyes frame, scaled by the skull, top on top;
     lift: raised by that much (units on the source's head, scaled like it: a cap worn over the eyes on
-    its own model, its brim brought up on the forehead)."""
+    its own model, its brim brought up on the forehead); face: a closed helmet's vertices as worn (posed,
+    as V): moved forward until the face stays behind its front (face_push)."""
     hp, hr = src_bones[fi.HEAD]
     eyes_posed = hp @ np.linalg.inv(hr) @ src.eyes
     Ei = np.linalg.inv(eyes_posed)
@@ -159,6 +232,9 @@ def transfer_helmet(src, src_bones, V, target, lift=0.0):
     R_e = Ei[:3, :3]
     t_e = k * (Ei[:3, 3] - a_s) + a_t
     t_e[2] += k * lift
+    if face is not None and target.model.lower() != src.model.lower():
+        H = k * ((R_e @ face.T).T + Ei[:3, 3] - a_s) + a_t + np.array([0.0, 0.0, k * lift])
+        t_e[0] += face_push(H, target.head_in_eyes())
     return fi.eyes_to_bone(target, R_e, t_e, round(float(k), 3))
 
 
@@ -606,8 +682,69 @@ def gear_mesh(pack, cls):
     return P[used], N[used], uv[used], [(new[t[0]], new[t[1]], new[t[2]], t[3]) for t in keep], mats
 
 
+# ---------------------------------------------------------------- one body's fits (run in workers)
+
+_W = {}  # (a worker's copy of the pack's measured source: _fit_init)
+
+
+def _fit_init(state):
+    """A worker's start: the source as main() measured it, and the module state main() set."""
+    _W.clear()
+    _W.update(state)
+    mr.BODYGROUPS.update(state["bodygroups"])
+    anim0.BIND_POSITIONS.clear()
+    anim0.BIND_POSITIONS.update(state["bind_positions"])
+
+
+def _fit_body(m, st=None):
+    """Every fit of the pack's items on playermodel m: (m, bone code or None, {class: fit}, level log,
+    fit log, messages)."""
+    st = st or _W
+    items, msgs, level, fitlog = st["items"], [], [], []
+    code, fits = None, {}
+    if st["bend_src"] is not None and m.lower() not in st["own_models"]:
+        try:
+            code = bonefit.encode(bonefit.corrections(st["bend_src"], m))
+        except Exception as e:  # noqa: BLE001
+            msgs.append(f"  bones on {m}: {e}")
+    try:
+        body = fi.Body(m)
+    except Exception as e:  # noqa: BLE001
+        msgs.append(f"{m}: skipped ({e})")
+        return m, code, fits, level, fitlog, msgs
+    for it in items:
+        if m.lower() in st["blocked"].get(it["slot"], ()) or it.get("bend"):  # (bent: no rigid fit)
+            continue
+        try:
+            if it["slot"] in HEAD_SLOTS:
+                if body.eyes is None or not body.has(fi.HEAD) or len(body.verts([fi.HEAD])) <= 20:
+                    continue
+                fits[it["class"]] = transfer_helmet(st["src"], st["src_bones"], it["V"], body, it.get("lift", 0.0),
+                                                    it.get("face_V"))
+            else:
+                bone = BONE[it["slot"]]
+                if not body.has(bone, NECK) or len(body.verts(fi.TORSO)) < 50:
+                    continue
+                fit = transfer_torso(st["src"], st["torso_bones"], bone, body, st["src_girth"], it["height"],
+                                     it.get("drop", 0.0), it["worn_z"], it.get("stretch_top"), it.get("tall", True))
+                level.append((it["class"], m, LAST_UP))
+                if FIT and it.get("worn_V") is not None:  # against the body, straps on the shoulders
+                    fit, moved = fit_vest(it["worn_V"], it.get("worn_T"), it["stretch_top"], it["depth_center"], m,
+                                          bone, fit, it.get("tall", True))
+                    fitlog.append((it["class"], m) + moved + ("fit",))
+                fits[it["class"]] = fit
+        except Exception as e:  # noqa: BLE001
+            msgs.append(f"  {it['class']} on {m}: {e}")
+    return m, code, fits, level, fitlog, msgs
+
+
 def main():
     args = sys.argv[1:]
+    jobs = max(1, (os.cpu_count() or 2) - 2)
+    if "--jobs" in args:  # (bodies fitted in that many processes; 1: in this one)
+        k = args.index("--jobs")
+        jobs = max(1, int(args[k + 1]))
+        del args[k:k + 2]
     preview = None
     if "--preview" in args:
         k = args.index("--preview")
@@ -628,6 +765,7 @@ def main():
     face = 0.0  # posed as the game animates it, the soldier faces +x (his reference pose faces -y)
     hidden = sorted({t[3] for t in tris0})  # what the empty selection still draws: the parts with no empty choice
     blocked = builtin_gear.builtin()
+    neck_pos = None  # (posed as drawn, as the meshes; looked up for the first bent vest)
     items = []
     for it in pack["items"]:
         bgs, stored = {}, {}
@@ -669,13 +807,28 @@ def main():
         worn_box = (Pw[wv].min(0), Pw[wv].max(0))
         worn_z = float(np.median(Pw[wv][:, 2]))
         back_depth, back_half = backpack_depth(Pw[wv], body, face) if it["slot"] == "Rucksack" else (None, None)
+        # a bent vest: how far it stands off its soldier's back (slung weapons rest on it), the same on every
+        # body (the bend keeps that standoff); other vests keep the rules their fits were approved with
+        carry_back = None
+        if it["slot"] == "Vest" and it.get("bend"):
+            if neck_pos is None:
+                nb = posed_bones(draw).get("ValveBiped.Bip01_Neck1")
+                neck_pos = nb[0][:3, 3] if nb else False
+            if neck_pos is not False:
+                carry_back = back_thickness(surface_samples(Pw[wv], worn_T), body, neck_pos)
         # a vest drawn as one piece stretches downwards from its top on bodies longer than wide (not one bonemerged,
         # nor one with parts on the body's material, drawn apart)
-        stretch_top = float(worn_box[1][2]) if it["slot"] == "Vest" and not it.get("rigged") and not shared_worn else None
-        items.append({**it, "stretch_top": stretch_top, "sel": sel, "bgs": bgs, "stored_bgs": stored, "V": V, "P": P, "tris": keep, "center": center,
+        stretch_top = (float(worn_box[1][2]) if it["slot"] == "Vest" and not it.get("rigged") and not it.get("bend")
+                       and not shared_worn else None)
+        # bonemerged gear: its extent in each of its bones' space (its icon is framed by the bones as drawn)
+        bone_box = bonefit.bone_boxes(draw, dict(base), {**base, **bgs}) if it.get("rigged") or it.get("bend") else None
+        items.append({**it, "stretch_top": stretch_top, "sel": sel, "bgs": bgs, "stored_bgs": stored, "bone_box": bone_box, "carry_back": carry_back,
+                      "V": V, "P": P, "tris": keep, "center": center,
                       "hull": hull, "pieces": pieces, "worn_box": worn_box, "back_depth": back_depth,
                       "shared": [k for k, s in (("stored", shared_stored), ("worn", shared_worn)) if s],
                       "worn_z": worn_z, "worn_V": Pw[wv] if stretch_top is not None else None, "worn_T": worn_T,
+                      # a closed helmet (it covers the gas mask's place): kept off the face (transfer_helmet)
+                      "face_V": Pw[wv] if it["slot"] == "Helmet" and "Gasmask" in it.get("blocks_slots", ()) else None,
                       "depth_center": float((worn_box[0][0] + worn_box[1][0]) / 2) if stretch_top is not None else None,
                       "back_half_width": back_half})
         print(f"{it['class']:40} {len(keep):5} triangles, {len(hull):2} hull points, size {np.round(V.max(0) - V.min(0), 1)}"
@@ -705,34 +858,53 @@ def main():
         pz = torso_bones[PELVIS][0][2, 3] if PELVIS in torso_bones else 0.0
         it["tall"] = not torso or float(it["worn_box"][1][2] - pz) >= TALL * torso
     fits = {it["class"]: {} for it in items}
+    # items bent with the body: one correction per bone and playermodel (bonefit.py), the same for every
+    # such item of the pack (it depends on the two skeletons and bodies, measured on all their gear)
+    bend_items = [it for it in items if it.get("bend")]
+    bend_src, bend_fits = None, {}
+    if bend_items:
+        mr.BODYGROUPS.pop(draw.lower(), None)
+        allb = {}
+        for it in bend_items:
+            allb.update(it["bgs"])
+        bend_src = bonefit.Source(draw, dict(base), {**base, **allb})
+        mr.BODYGROUPS[draw.lower()] = dict(base)
+    own_models = {x.lower() for x in pack["models"]}
+    # every body's fits: independent of each other, in `jobs` processes (each given the measured source
+    # once), the results put together in the targets' order
+    state = {"items": items, "bend_src": bend_src, "own_models": own_models, "blocked": blocked, "src": src,
+             "src_bones": src_bones, "torso_bones": torso_bones, "src_girth": src_girth,
+             "bodygroups": dict(mr.BODYGROUPS), "bind_positions": set(anim0.BIND_POSITIONS)}
+    results = {}
+    t0 = time.time()
+
+    def take(r):
+        m, code, per, level, fitlog, msgs = r
+        results[m] = r
+        for line in msgs:
+            print(line)
+        n = len(results)
+        if n % 100 == 0 or n == len(targets):
+            print(f"  {n}/{len(targets)} bodies fitted ({time.time() - t0:.0f} s)", flush=True)
+
+    if jobs > 1 and len(targets) > 8:
+        import multiprocessing as mp
+        with mp.get_context("spawn").Pool(min(jobs, len(targets)), initializer=_fit_init, initargs=(state,)) as pool:
+            for r in pool.imap_unordered(_fit_body, targets, chunksize=4):
+                take(r)
+    else:
+        for m in targets:
+            take(_fit_body(m, state))
     for m in targets:
-        try:
-            body = fi.Body(m)
-        except Exception as e:  # noqa: BLE001
-            print(f"{m}: skipped ({e})")
+        if m not in results:
             continue
-        for it in items:
-            if m.lower() in blocked.get(it["slot"], ()):
-                continue
-            try:
-                if it["slot"] in HEAD_SLOTS:
-                    if body.eyes is None or not body.has(fi.HEAD) or len(body.verts([fi.HEAD])) <= 20:
-                        continue
-                    fits[it["class"]][m] = transfer_helmet(src, src_bones, it["V"], body, it.get("lift", 0.0))
-                else:
-                    bone = BONE[it["slot"]]
-                    if not body.has(bone, NECK) or len(body.verts(fi.TORSO)) < 50:
-                        continue
-                    fit = transfer_torso(src, torso_bones, bone, body, src_girth, it["height"],
-                                         it.get("drop", 0.0), it["worn_z"], it.get("stretch_top"), it.get("tall", True))
-                    LEVEL_LOG.append((it["class"], m, LAST_UP))
-                    if FIT and it.get("worn_V") is not None:  # against the body, straps on the shoulders
-                        fit, moved = fit_vest(it["worn_V"], it.get("worn_T"), it["stretch_top"], it["depth_center"], m,
-                                              bone, fit, it.get("tall", True))
-                        FIT_LOG.append((it["class"], m) + moved + ("fit",))
-                    fits[it["class"]][m] = fit
-            except Exception as e:  # noqa: BLE001
-                print(f"  {it['class']} on {m}: {e}")
+        _m, code, per, level, fitlog, _msgs = results[m]
+        if code is not None:
+            bend_fits[m] = code
+        for cls, fit in per.items():
+            fits[cls][m] = fit
+        LEVEL_LOG.extend(level)
+        FIT_LOG.extend(fitlog)
     # fits approved in the fit editor are final (tools/fit_locks.txt)
     locks = fit_locks.load()
     # a vest fitted to the body: Claude's approvals give way to its new fit, the user's stay as approved
@@ -753,13 +925,16 @@ def main():
             per[m] = lk
     for it in items:
         it["attach"] = fits[it["class"]].get(fi.REF)
+    # (a playermodel without its own correction: the reference body's)
+    bones_ref = (bend_fits.get(fi.REF) or bonefit.encode(bonefit.corrections(bend_src, fi.REF))) if bend_src else None
     # the pack's own playermodels: the bodygroups that show each item there
     own = {}
     for m in pack["models"]:
         pm_parts = bodyparts(m)
-        own[m] = {it["class"]: {find(pm_parts, part, sub)[0]: find(pm_parts, part, sub)[1] for part, sub in it["show"]}
+        own[m] = {it["class"]: {find(pm_parts, part, sub)[0]: find(pm_parts, part, sub)[1]
+                                for part, sub in it["show"]}
                   for it in items}
-    write_lua(pack, draw, base, hidden, items, own, targets, fits, out)
+    write_lua(pack, draw, base, hidden, items, own, targets, fits, out, bend_fits, bones_ref)
 
 
 def write_preview(draw, items, path):
@@ -783,7 +958,7 @@ def write_preview(draw, items, path):
     sheet.save(path, quality=90)
 
 
-def write_lua(pack, draw, base, hidden, items, own, targets, fits, out):
+def write_lua(pack, draw, base, hidden, items, own, targets, fits, out, bend_fits=None, bones_ref=None):
     L = [f"-- {pack['title']}: its gear as Advanced Inventory System items. Generated by",
          "-- advanced-inventory/tools/modelgear_pack.py (do not edit by hand). The gear is drawn with the",
          "-- playermodel addon's own model (Workshop " + pack["wid"] + "): nothing of it is shipped here.",
@@ -809,12 +984,21 @@ def write_lua(pack, draw, base, hidden, items, own, targets, fits, out):
         L.append(f"          origin = {lua_vec(it['center'], 3)},")
         L.append("          hull = { " + ", ".join(lua_vec(h, 2) for h in it["hull"]) + " },")
         L.append(f"          worn_box = {{ {lua_vec(it['worn_box'][0], 1)}, {lua_vec(it['worn_box'][1], 1)} }},")
+        if it.get("bone_box"):  # { [bone] = { mins, maxs } } in the bone's space
+            L.append("          bone_box = { " + ", ".join(f"[{lua_str(n)}] = {{ {lua_vec(a, 1)}, {lua_vec(c, 1)} }}"
+                                                       for n, (a, c) in sorted(it["bone_box"].items())) + " },")
         if it.get("stretch_top") is not None:
             L.append(f"          stretch_top = {it['stretch_top']:.2f}, -- (a fit's 8th number stretches it downwards from there)")
         if it.get("depth_center") is not None:
             L.append(f"          depth_center = {it['depth_center']:.2f}, -- (a fit's 9th number: its depth, around there)")
+        if it.get("carry_back") is not None:
+            L.append(f"          carry_back = {it['carry_back']:g}, -- (on the back: slung weapons rest on it)")
+        if it.get("blocks_slots"):  # slots it covers (a closed helmet over the face): refused while it is worn
+            L.append("          blocks_slots = { " + ", ".join(f"{s} = true" for s in it["blocks_slots"]) + " },")
         if it.get("rigged"):  # bonemerged on the wearer (parts on the legs follow them): no rigid fit
             L.append("          rigged = true,")
+        if it.get("bend"):  # bonemerged, each bone corrected for the wearer (fits.bones; fits.bones_ref elsewhere)
+            L.append("          bend = true,")
         if it["shared"]:  # looks with parts on a material of the hidden body: drawn apart by the game
             L.append("          shared = { " + ", ".join(f"{k} = true" for k in it["shared"]) + " },")
         if it["back_depth"]:  # (a backpack: weapons carried on the back go over it by that much)
@@ -832,6 +1016,8 @@ def write_lua(pack, draw, base, hidden, items, own, targets, fits, out):
     L.append("        },")
     L.append("        items = {")
     for it in items:
+        if it.get("bend"):
+            continue
         parts = []
         for m in targets:
             f = fits[it["class"]].get(m)
@@ -845,6 +1031,11 @@ def write_lua(pack, draw, base, hidden, items, own, targets, fits, out):
             parts.append(_nz(" ".join([f"{x:.2f}" for x in p] + [f"{x:.1f}" for x in ang] + [f"{s:g}"] + extra)))
         L.append(f"            [{lua_str(it['class'])}] = \"{'|'.join(parts)}\",")
     L.append("        },")
+    if bend_fits is not None and any(it.get("bend") for it in items):
+        # per playermodel (same order): 15 bones x the 3x4 part of a bone-space matrix, base64 (bonefit.py)
+        L.append('        bones = "' + "|".join(bend_fits.get(m, "") for m in targets) + '",')
+        if bones_ref:
+            L.append(f'        bones_ref = "{bones_ref}",')
     L.append("    },")
     L.append("}")
     L.append("if AdvInv.AddModelGearPack then AdvInv.AddModelGearPack(pack) else table.insert(AdvInv.ModelGearPacks, pack) end")

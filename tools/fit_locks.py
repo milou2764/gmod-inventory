@@ -126,7 +126,9 @@ def ext_fits(text):
     tail = text.split("\n    fits = {\n", 1)[1]
     models = [m.lower() for m in re.findall(r'^            "([^"]+)",$', tail.split("\n        },")[0], re.M)]
     fits = {}
-    for cls, packed in re.findall(r'^            \["([^"]+)"\] = "([^"]*)",$', tail, re.M):
+    # (the items' fits only: bent items' bone corrections follow them, `bones = "..."`)
+    items = tail.split("\n        items = {\n", 1)[1].split("\n        },", 1)[0] if "\n        items = {\n" in tail else tail
+    for cls, packed in re.findall(r'^            \["([^"]+)"\] = "([^"]*)",$', items, re.M):
         per = {}
         for m, e in zip(models, packed.split("|")):
             if e:

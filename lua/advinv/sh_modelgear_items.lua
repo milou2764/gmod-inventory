@@ -16,6 +16,9 @@
             fits = { models = { ... }, items = { [class] = "x y z p y r size[ stretch[ depth] ]|..." } } }
     (stretch: a vest made that much taller, downwards from stretch_top, its height in the model; depth:
     that much deeper front to back, around depth_center, its middle along the model's x)
+    An item may bend with its wearer: bend = true, and in fits bones = "code|code|..." (one per
+    playermodel, the models' order) and bones_ref = "code" (any other playermodel): drawn bonemerged, each
+    bone it is skinned to corrected for the wearer's playermodel (AdvInv.BoneFit; tools/bonefit.py).
         if AdvInv.AddModelGearPack then AdvInv.AddModelGearPack(pack) else table.insert(AdvInv.ModelGearPacks, pack) end
     The item classes are the items' IDs: put the extension author's name in them.
 --]]
@@ -256,6 +259,75 @@ end
 
 local BASES = { Helmet = "advinv_base_helmet", Rucksack = "advinv_base_rucksack", Vest = "advinv_base_pocketvest" }
 
+-- An item bent with its wearer (it.bend): the correction of each bone it is skinned to, for a playermodel
+-- (tools/bonefit.py: 15 bones x the 3x4 part of a bone-space matrix, one byte each, base64).
+-- -> { [bone short name] = VMatrix } or nil; cl_gear.lua draws the bone at M * C.
+I.BONE_FIT_BONES = { "L_UpperArm", "R_UpperArm", "L_Forearm", "R_Forearm", "L_Thigh", "R_Thigh", "L_Calf", "R_Calf",
+    "L_Foot", "R_Foot", "Pelvis", "Spine", "Spine1", "Spine2", "Spine4" }
+I.BoneFitSources = I.BoneFitSources or {}
+local boneFitCache = {}
+
+function I.DecodeBoneFit(code)
+    local data = isstring(code) and code ~= "" and util.Base64Decode(code)
+    if not data or #data < #I.BONE_FIT_BONES * 12 then return nil end
+    local out = {}
+    for k, name in ipairs(I.BONE_FIT_BONES) do
+        local o = (k - 1) * 12
+        local rows, plain = {}, true
+        for i = 0, 2 do
+            local row = {}
+            for j = 0, 2 do
+                local id = i == j and 1 or 0
+                -- (scales 1/100 per step, shears 1/250, shifts 1/10: tools/bonefit.py Q_DIAG, Q_OFF, Q_SHIFT)
+                local v = id + (string.byte(data, o + i * 4 + j + 1) - 128) / (i == j and 100 or 250)
+                row[j + 1] = v
+                if v ~= id then plain = false end
+            end
+            row[4] = (string.byte(data, o + i * 4 + 4) - 128) / 10
+            if row[4] ~= 0 then plain = false end
+            rows[i + 1] = row
+        end
+        if not plain then
+            rows[4] = { 0, 0, 0, 1 }
+            out[name] = Matrix(rows)
+        end
+    end
+    return out
+end
+
+function I.AddBoneFits(pack)
+    local fits = pack.fits
+    if not (fits and fits.models and (fits.bones or fits.bones_ref)) or pack.bonesAdded then return end
+    pack.bonesAdded = true
+    local index = {}
+    for k, m in ipairs(fits.models) do index[string.lower(m)] = k end
+    local src = { index = index, packed = fits.bones or "", ref = fits.bones_ref, own = {} }
+    for _, it in ipairs(pack.items or {}) do
+        if it.bend then I.BoneFitSources[it.class] = src end
+        for m in pairs(it.on or {}) do src.own[string.lower(m)] = true end -- (the gear was made for them)
+    end
+end
+
+function I.BoneFit(class, playermodel)
+    local src = I.BoneFitSources[class]
+    if not src then return nil end -- (not remembered: its pack may be added later)
+    local model = string.lower(playermodel or "")
+    local key = tostring(class) .. "|" .. model
+    local c = boneFitCache[key]
+    if c ~= nil then return c or nil end
+    if src.own[model] then boneFitCache[key] = false return nil end
+    if not src.split then
+        src.split = {}
+        for e in string.gmatch(src.packed .. "|", "([^|]*)|") do src.split[#src.split + 1] = e end
+    end
+    local k = src.index[model]
+    local code = k and src.split[k]
+    if not code or code == "" then code = src.ref end
+    c = I.DecodeBoneFit(code) or false
+    boneFitCache[key] = c
+    return c or nil
+end
+
 -- the fits on other playermodels (client): merged once cl_gear.lua has read the inventory's own
 function I.MergePackFits(pack)
     local fits = pack.fits
@@ -317,8 +389,12 @@ function I.AddModelGearPack(pack)
         ENT.ModelHiddenMaterials = pack.hide
         ENT.ModelOrigin = it.origin
         ENT.ModelPieces = it.pieces
+        ENT.BendFit = it.bend -- bonemerged, each bone corrected for the wearer's playermodel (cl_gear.lua)
         ENT.PhysHull = it.hull
         ENT.WornBox = it.worn_box -- { mins, maxs } of the gear as worn, in the model's space (framing)
+        ENT.BoneBoxes = it.bone_box -- bonemerged: { [bone] = { mins, maxs } } in each bone's space (its icon)
+        ENT.BlocksSlots = it.blocks_slots -- { Gasmask = true, ... }: slots it covers (a closed helmet)
+        ENT.CarryBackThickness = it.carry_back -- a vest: how far it stands off the back (slung weapons rest on it)
         ENT.StretchTop = it.stretch_top -- a vest: the height it is stretched down from (a fit's stretch)
         ENT.DepthCenter = it.depth_center -- and the middle it is made deeper around (a fit's depth)
         ENT.BackDepth = it.back_depth -- a backpack: how far it sticks out behind the back (carried weapons)
@@ -327,8 +403,9 @@ function I.AddModelGearPack(pack)
         ENT.Mass = it.mass
         ENT.Armor = it.armor or 0 -- (0: none; nil would take the base's 100)
         if it.slot ~= "Helmet" then ENT.MaxLoad = it.load or 0 end
-        -- rigged: bonemerged on the wearer, each part on its own bone (a holster, leg pouches: the thighs)
-        ENT.Attach = not it.rigged and it.attach or nil
+        -- rigged: bonemerged on the wearer, each part on its own bone (a holster, leg pouches: the thighs);
+        -- bent: the same, its bones corrected for the wearer
+        ENT.Attach = not (it.rigged or it.bend) and it.attach or nil
         ENT.IconAsWorn = true
         scripted_ents.Register(ENT, it.class)
         I.Items[it.class] = true
@@ -367,6 +444,7 @@ function I.AddModelGearPack(pack)
         end
     end
     I.MergePackFits(pack)
+    I.AddBoneFits(pack)
 end
 
 for _, pack in ipairs(I.ModelGearPacks) do I.AddModelGearPack(pack) end

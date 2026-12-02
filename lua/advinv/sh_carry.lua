@@ -114,12 +114,18 @@ function I.CarryModeBlocked(blocked, mode)
     return blocked[mode] or blocked[I.CarryZone[mode] or ""]
 end
 
+-- The worn gear named in a message: the slot's name, but "vest" for the torso slot (its pockets' name)
+local function gearNoun(cat)
+    local s = cat == "Vest" and I.ContainerNames and I.ContainerNames.Vest or I.SlotLabels[cat] or cat
+    return string.lower(s)
+end
+
 -- "Back occupied by backpack": a phrase for this zone and gear slot if there is one, else generic.
 function I.CarryBlockedReason(zone, gearCat)
     local key = "carry_blocked_" .. zone .. "_" .. gearCat
     local s = I.L(key)
     if s ~= key then return s end
-    return I.L("carry_blocked", I.L("zone_" .. zone), string.lower(I.SlotLabels[gearCat] or gearCat))
+    return I.L("carry_blocked", I.L("zone_" .. zone), gearNoun(gearCat))
 end
 
 -- Item table given to the hooks for the long gun in slot cat.
@@ -154,7 +160,7 @@ function I.CarryAllowed(ply, cat, mode, blocked, others, ids)
         local key = "carry_blocked_mode_" .. gear -- "...: not possible with a backpack on"
         local s = I.L(key, I.L("carry_" .. mode))
         if s == key then
-            s = I.L("carry_blocked_mode", I.L("carry_" .. mode), string.lower(I.SlotLabels[gear] or gear))
+            s = I.L("carry_blocked_mode", I.L("carry_" .. mode), gearNoun(gear))
         end
         return false, s
     end

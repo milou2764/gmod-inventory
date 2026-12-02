@@ -384,7 +384,7 @@ function I.DeleteRecord(owner)
 end
 
 -- Order of equipping: the uniform first (pockets), then the gear, then the weapons.
-local GEAR_ORDER = { "Uniform", "Vest", "Rucksack", "Helmet", "Gasmask", "NVGs", "Radio" }
+local GEAR_ORDER = { "Uniform", "Vest", "Rucksack", "Helmet", "Gasmask", "NVGs", "Radio", "Arms", "Legs" }
 
 function I.Load(ply, owner)
     I.Clear(ply)

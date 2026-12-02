@@ -52,8 +52,18 @@ end)
 -- down at the feet without room, or with what it holds (a vest or a backpack keeps its contents).
 function I.GearBuiltInCheck(ply)
     if not (IsValid(ply) and ply:Alive()) then return end
+    -- the slots to empty: built-in gear of that kind, or built-in gear where the worn item covers (a closed
+    -- helmet over the new playermodel's own mask)
+    local off = {}
     for cat, msg in pairs(I.GearBuiltInMessages) do
-        if I.SlotID(ply, cat) > 1 and I.HasBuiltInGear(ply, cat) then
+        if I.SlotID(ply, cat) > 1 and I.HasBuiltInGear(ply, cat) then off[cat] = msg end
+    end
+    for cat in pairs(I.GearCat) do
+        local built = not off[cat] and I.SlotID(ply, cat) > 1 and I.CoversBuiltInGear(ply, I.SlotID(ply, cat))
+        if built then off[cat] = I.GearBuiltInMessages[built] or "msg_headgear_on_headgear" end
+    end
+    for cat, msg in pairs(off) do
+        do
             local item, contents = I.TakeOff(ply, cat)
             -- a job's items inside, and what his drop rules keep (DisallowDrop...), stay with him (in
             -- his other containers), never on the ground; the rest leaves as ordinary items

@@ -165,6 +165,64 @@ local function drawShared(self)
     if t and t.ModelSharedLooks and self.advinvAttach then AdvInv.DrawSharedParts(self, t, true) end
 end
 
+-- An item bent with its wearer (ENT.BendFit: the Fallout 4 marine armour): bonemerged, each bone it is
+-- skinned to drawn at M * C (AdvInv.BoneFit, for the wearer's playermodel: moved onto his body, each
+-- side grown or shrunk as his body needs), and every other bone moved as its nearest corrected ancestor
+-- is moved (a hand as its forearm, a clavicle and the neck as the spine), so the mesh doesn't tear.
+-- (bones are ordered parents first)
+local function applyBoneFit(ent, numbones)
+    -- the wearer took another playermodel meanwhile (a job, a model chooser): that model's corrections
+    local parent = ent:GetParent()
+    local pm = IsValid(parent) and parent:GetModel() or nil
+    if pm ~= ent.advinvBoneFitModel and ent.advinvClass then
+        ent.advinvBoneFitModel = pm
+        ent.advinvBoneFit = pm and AdvInv.BoneFit(ent.advinvClass, pm) or nil
+        ent.advinvBoneFitIndex = nil
+    end
+    local fit = ent.advinvBoneFit
+    if not fit then return end
+    local corr = ent.advinvBoneFitIndex
+    if not corr then
+        corr = {}
+        for name, c in pairs(fit) do
+            local b = ent:LookupBone("ValveBiped.Bip01_" .. name)
+            if b then corr[b] = c end
+        end
+        ent.advinvBoneFitIndex = corr
+    end
+    local delta = {}
+    for b = 0, numbones - 1 do
+        local m = ent:GetBoneMatrix(b)
+        if m then
+            local c = corr[b]
+            if c then
+                local moved = m * c
+                local inv = m:GetInverse()
+                if inv then delta[b] = moved * inv end
+                ent:SetBoneMatrix(b, moved)
+            else
+                local p = ent:GetBoneParent(b)
+                local d = p and p >= 0 and delta[p]
+                if d then
+                    delta[b] = d
+                    ent:SetBoneMatrix(b, d * m)
+                end
+            end
+        end
+    end
+end
+
+local function bendFit(model, target)
+    local t = model.advinvClass and AdvInv.ClassTable(model.advinvClass)
+    if not (t and t.BendFit) then return end
+    model.advinvBoneFit = AdvInv.BoneFit(model.advinvClass, target:GetModel())
+    model.advinvBoneFitModel = target:GetModel()
+    model.advinvBoneFitIndex = nil
+    if not model.advinvBoneFitCallback then
+        model.advinvBoneFitCallback = model:AddCallback("BuildBonePositions", applyBoneFit)
+    end
+end
+
 local function drawGear(self, flags)
     local owner = self:GetParent()
     -- (a preview's character is a no-draw entity drawn by its panel: its gear is drawn with it)
@@ -240,6 +298,7 @@ function AdvInv.MountGearModel(model, target, attach, bodyFit, class)
         model:AddEffects(EF_BONEMERGE)
         model:AddEffects(EF_BONEMERGE_FASTCULL)
         AdvInv.BodyFit.Enable(model, bodyFit)
+        bendFit(model, target)
         return
     end
 

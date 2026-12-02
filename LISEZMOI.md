@@ -1,11 +1,13 @@
 # Advanced Inventory System
 
 Inventaire façon Arma 3 pour Garry's Mod : tenue, gilet, sac à dos, casque, LVN, masque à gaz,
-radio (casque audio) et trois emplacements d'armes. Les contenants n'ont pas de nombre de places
-mais une **capacité** : chaque objet a un **encombrement**, deux chargeurs de pistolet ne prennent
-pas la place de deux chargeurs tambours (voir « Encombrement et capacité »). L'équipement porté est
-affiché sur le joueur. On ouvre l'inventaire avec la touche `I` (modifiable dans
-Options > Advanced Inventory > Inventaire).
+radio (casque audio), brassards, jambières et trois emplacements d'armes. Les contenants n'ont pas
+de nombre de places mais une **capacité** : chaque objet a un **encombrement**, deux chargeurs de
+pistolet ne prennent pas la place de deux chargeurs tambours (voir « Encombrement et capacité »).
+L'équipement porté est affiché sur le joueur. On ouvre l'inventaire avec la touche `I` (modifiable
+dans Options > Advanced Inventory > Inventaire) : le personnage au milieu, chaque emplacement
+d'équipement à côté de la partie du corps qu'il couvre (la tête en haut, puis le torse : gilet ou
+plastron, les bras et les jambes), les armes et les contenants en dessous.
 
 Code source, signalements et guide du développeur (`DEVELOPERS.md`, en anglais, pour rendre un
 addon compatible avec l'inventaire) : https://github.com/milou2764/gmod-inventory
@@ -610,9 +612,12 @@ lunettes ou visière, masques à gaz, vision nocturne, casque audio, sacs, ceint
 T.E.A.R.) et *Escape From Tarkov PMC gear* (casques, casquettes, cagoules, masque à gaz, casque radio,
 lunettes, six gilets, deux sacs) et *CSS special forces gear* (casques MICH avec ou sans vision
 nocturne, casques radio, lunettes balistiques, un masque à gaz, gilets porte-plaques nus, avec
-chargeurs ou en équipement complet, dans l'olive du SEB ou le noir du SWAT). Chacune ne
+chargeurs ou en équipement complet, dans l'olive du SEB ou le noir du SWAT) et *Fallout 4 marine
+combat armour* (le casque de combat de marine, le plastron, et l'armure complète avec protège-bras et
+jambières, en coupe homme et femme, des playermodels Marine Combat Armors). Chacune ne
 contient que du Lua et demande cet addon, sur le serveur et chez les joueurs. Sur ses propres playermodels l'objet est montré par leur bodygroup ; sur tout autre,
-une copie ajustée à ce corps ; par terre, l'équipement seul.
+une copie ajustée à ce corps (l'armure de marine suit le corps, chacun de ses os ajusté à ce corps) ;
+par terre, l'équipement seul.
 
 **Un équipement qu'on ne peut pas enlever.** Quand le couvre-chef, le gilet ou le sac à dos d'un
 playermodel fait partie de son maillage (pas de bodygroup), aucun des nôtres ne se porte par-dessus :
@@ -868,7 +873,8 @@ chaque demande, note chaque action dans sa console et appelle le hook
 - **Blindage par partie du corps** : tout objet porté avec `ENT.Armor` protège les parties qu'il
   couvre, s'use sous les coups et laisse passer plus de dégâts en s'usant. Parties :
   `ENT.ArmorHitgroups` sur l'objet, sinon selon l'emplacement (`AdvInv.ArmorZones` : casque
-  tête, gilet poitrine et ventre, tenue corps, bras et jambes, masque à gaz tête).
+  tête, gilet poitrine et ventre, tenue corps, bras et jambes, brassards les bras, jambières les jambes,
+  masque à gaz tête).
 - **Thèmes** : Options > Advanced Inventory > Inventaire : plus > Couleurs (sombre, clair, militaire), ou le
   réglage client `advinv_theme`.
 - **Langues** : `advinv_language en / fr / de / es / ru` (allemand, espagnol et russe dans
@@ -1045,7 +1051,11 @@ noms de classe). L'ancien `AdvInv.ClassID["mon_casque"] = 42` marche toujours (D
 Champs utiles selon la base : `Mass` (encombrement, tous les objets), `MaxLoad` (capacité d'un
 sac, d'un gilet à poches ou d'une tenue), `Armor` (casque,
 gilet), `NVGsHolder` (casque pouvant porter des LVN), `AdvInvCategory` (`Rucksack` pour
-un sac, `Gasmask` pour un masque, `Radio` pour un casque audio), et pour les armes `WeaponClass`, `Ammo`, `Rounds`,
+un sac, `Gasmask` pour un masque, `Radio` pour un casque audio, `Arms` pour des brassards,
+`Legs` pour des jambières : les deux côtés font un seul objet), `BlocksSlots` (emplacements qu'il
+couvre, par exemple `{ Gasmask = true, NVGs = true }` sur un casque fermé : rien n'y va tant qu'il est
+porté, et il ne se met pas par-dessus), `CarryBackThickness` (un gilet : de combien il dépasse du dos,
+où reposent les armes portées en bandoulière), et pour les armes `WeaponClass`, `Ammo`, `Rounds`,
 `ClipSize` avec `AdvInvCategory` = `PrimaryWep`, `SecondaryWep` ou `RocketLauncher`.
 
 ## Ajusté à chaque playermodel

@@ -96,8 +96,33 @@ local function wornModel(class)
     end
     local origin, ang, scale = m:GetRenderOrigin() or m:GetPos(), m:GetRenderAngles() or m:GetAngles(), m:GetModelScale()
     local world = {}
-    if pts and m.advinvAttach then
+    if t.BoneBoxes and not m.advinvAttach then
+        -- bonemerged gear (rigged, bend): its extent in each bone's space, placed by the bones as drawn on the
+        -- reference body (an arm guard hangs with the arm; its own playermodel's hull had the arms spread)
+        m:SetupBones()
+        for name, box in pairs(t.BoneBoxes) do
+            local id = m:LookupBone(name)
+            local bm = id and m:GetBoneMatrix(id)
+            if not bm then
+                local rid = b:LookupBone(name)
+                bm = rid and b:GetBoneMatrix(rid)
+            end
+            if bm then
+                local mn, mx = box[1], box[2]
+                for k = 0, 7 do
+                    world[#world + 1] = bm * Vector(bit.band(k, 1) > 0 and mx.x or mn.x,
+                        bit.band(k, 2) > 0 and mx.y or mn.y, bit.band(k, 4) > 0 and mx.z or mn.z)
+                end
+            end
+        end
+    end
+    if #world > 0 then -- (placed by its bones)
+    elseif pts and m.advinvAttach then
         for _, p in ipairs(pts) do world[#world + 1] = LocalToWorld(p * scale, angle_zero, origin, ang) end
+    elseif pts and t.PhysHull and t.ModelOrigin then
+        -- bonemerged gear drawn from a playermodel (rigged, bend): its hull as worn on its own playermodel,
+        -- which stood where the reference body stands (its box is the whole playermodel's: a speck)
+        for _, p in ipairs(pts) do world[#world + 1] = LocalToWorld(p, angle_zero, b:GetPos(), b:GetAngles()) end
     else -- rigged (bonemerged) or no mesh: its box
         local mn, mx = m:GetRenderBounds()
         for k = 0, 7 do

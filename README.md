@@ -1,10 +1,12 @@
 # Advanced Inventory System
 
 Arma 3-style inventory for Garry's Mod: uniform, vest, backpack, helmet, NVGs, gas mask, radio
-(headset) and three weapon slots. Containers have no number of slots but a **capacity**: every
-item has a **mass**, so two pistol magazines don't take the room of two drum magazines (see
-"Mass and capacity"). Worn gear is shown on the player. The inventory opens with the `I` key
-(can be changed in Options > Advanced Inventory > Inventory).
+(headset), arm guards, leg guards and three weapon slots. Containers have no number of slots but a
+**capacity**: every item has a **mass**, so two pistol magazines don't take the room of two drum
+magazines (see "Mass and capacity"). Worn gear is shown on the player. The inventory opens with the
+`I` key (can be changed in Options > Advanced Inventory > Inventory): the character in the middle,
+each gear slot beside the part of the body it covers (head gear at the top, then the torso: a vest
+or chest armour, the arms and the legs), the weapons and the containers below.
 
 Source code, issues and the developer guide (`DEVELOPERS.md`, to make addons compatible with
 the inventory): https://github.com/milou2764/gmod-inventory
@@ -564,9 +566,12 @@ helmets with goggles or visor, gas masks, night vision, headset, packs, belt kit
 *Escape From Tarkov PMC gear* (helmets, caps, balaclavas, gas mask, headset, glasses, six vests, two
 packs) and *CSS special forces gear* (MICH helmets with or without night vision, headsets, ballistic
 glasses, a gas mask, plate carriers bare, with magazines or full kit, in the SEB's olive or the
-SWAT's black). Each ships Lua
+SWAT's black) and *Fallout 4 marine combat armour* (the marine combat helmet, the chest piece, and the
+full armour with arm guards and leg armour, in the male and the female cut, of the Marine Combat
+Armors playermodels). Each ships Lua
 only and needs that addon, on the server and for the players. On its own playermodels the item is shown by their bodygroup; on any
-other one a copy fitted to that body; on the ground the gear alone.
+other one a copy fitted to that body (the marine armour bends with the body, each of its bones fitted to
+that body); on the ground the gear alone.
 
 **Gear that can't come off.** When a playermodel's headgear, vest or backpack is part of its mesh (no
 bodygroup), none of ours can be worn over it: it is impossible to put headgear on another headgear, a
@@ -802,7 +807,7 @@ logs each action in its console and calls the hook `AdvInv_AdminAction(admin, ac
 - **Armour by body part**: any worn item with `ENT.Armor` protects the parts it covers, wears
   down as it is hit and lets more damage through as it does. Parts: `ENT.ArmorHitgroups` on the
   item, else by slot (`AdvInv.ArmorZones`: helmet head, vest chest and stomach, uniform body,
-  arms and legs, gas mask head).
+  arms and legs, arm guards the arms, leg guards the legs, gas mask head).
 - **Themes**: Options > Advanced Inventory > Inventory: more > Colours (dark, light, military), or the
   client setting `advinv_theme`.
 - **Languages**: `advinv_language en / fr / de / es / ru` (German, Spanish and Russian in
@@ -971,8 +976,11 @@ older `AdvInv.ClassID["my_helmet"] = 42` still works (DEVELOPERS.md, Item IDs).
 
 Useful fields depending on the base: `Mass` (all items), `MaxLoad` (capacity of a backpack, a
 vest with pockets or a uniform), `Armor` (helmet, vest), `NVGsHolder` (helmet that can carry
-NVGs), `AdvInvCategory` (`Rucksack` for a backpack, `Gasmask` for a mask, `Radio` for a headset),
-and for weapons `WeaponClass`, `Ammo`, `Rounds`, `ClipSize` with `AdvInvCategory` = `PrimaryWep`,
+NVGs), `AdvInvCategory` (`Rucksack` for a backpack, `Gasmask` for a mask, `Radio` for a headset,
+`Arms` for arm guards, `Legs` for leg guards: both sides are one item), `BlocksSlots` (slots it
+covers, e.g. `{ Gasmask = true, NVGs = true }` on a closed helmet: nothing goes in them while it is
+worn, and it doesn't go on over them), `CarryBackThickness` (a vest: how far it stands off the back,
+where slung weapons rest), and for weapons `WeaponClass`, `Ammo`, `Rounds`, `ClipSize` with `AdvInvCategory` = `PrimaryWep`,
 `SecondaryWep` or `RocketLauncher`.
 
 ## Fitted to each playermodel

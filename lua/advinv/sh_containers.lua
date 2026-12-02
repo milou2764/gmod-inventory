@@ -34,6 +34,35 @@ I.ContID = { Uniform = 1, Vest = 2, Rucksack = 3, Storage = 4 }
 I.IDCont = { "Uniform", "Vest", "Rucksack", "Storage" }
 I.ContainerNames = I.ContainerNamesLang -- names in the server's language (sh_lang.lua)
 
+-- The worn gear slot whose item covers cat's place, or nil: ENT.BlocksSlots = { Gasmask = true, ... }
+-- on an item (a closed helmet over the face: no gas mask, night vision or headset of one's own under it).
+function I.SlotCoveredBy(ent, cat)
+    for other in pairs(I.GearCat) do
+        local id = other ~= cat and ent:GetNW2Int(other) or 1
+        local t = id > 1 and I.EntityTable(id)
+        if t and t.BlocksSlots and t.BlocksSlots[cat] then return other end
+    end
+end
+
+-- A slot item id covers (ENT.BlocksSlots) whose gear is built into ent's playermodel (a metrocop's mask
+-- under a closed helmet), or nil.
+function I.CoversBuiltInGear(ent, id)
+    local t = id and id > 1 and I.EntityTable(id)
+    for s, on in pairs(t and t.BlocksSlots or {}) do
+        if on and I.HasBuiltInGear and I.HasBuiltInGear(ent, s) then return s end
+    end
+end
+
+-- The worn slot in the way of item id going into cat (one covering cat, or one the item would cover), or nil.
+function I.CoverConflict(ent, cat, id)
+    local other = I.SlotCoveredBy(ent, cat)
+    if other then return other end
+    local t = id and id > 1 and I.EntityTable(id)
+    for s, on in pairs(t and t.BlocksSlots or {}) do
+        if on and s ~= cat and I.GearCat[s] and ent:GetNW2Int(s) > 1 then return s end
+    end
+end
+
 -- Classes qui servent de contenant « Storage ».
 I.StorageClasses = I.StorageClasses or {
     advinv_crate = true,

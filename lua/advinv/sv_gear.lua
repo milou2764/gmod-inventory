@@ -53,8 +53,12 @@ AdvInv.ArmorZones = AdvInv.ArmorZones or {
     Gasmask = { HITGROUP_HEAD },
     Vest = { HITGROUP_CHEST, HITGROUP_STOMACH },
     Uniform = { HITGROUP_CHEST, HITGROUP_STOMACH, HITGROUP_LEFTARM, HITGROUP_RIGHTARM, HITGROUP_LEFTLEG, HITGROUP_RIGHTLEG },
+    Arms = { HITGROUP_LEFTARM, HITGROUP_RIGHTARM },
+    Legs = { HITGROUP_LEFTLEG, HITGROUP_RIGHTLEG },
 }
-local ARMOR_ORDER = { "Helmet", "Gasmask", "Vest", "Uniform", "Rucksack", "NVGs", "Radio" }
+AdvInv.ArmorZones.Arms = AdvInv.ArmorZones.Arms or { HITGROUP_LEFTARM, HITGROUP_RIGHTARM }
+AdvInv.ArmorZones.Legs = AdvInv.ArmorZones.Legs or { HITGROUP_LEFTLEG, HITGROUP_RIGHTLEG }
+local ARMOR_ORDER = { "Helmet", "Gasmask", "Vest", "Arms", "Legs", "Uniform", "Rucksack", "NVGs", "Radio" }
 
 hook.Add("ScalePlayerDamage", "AdvInv_Gear_SPD", function(ply, hitgroup, dmginfo)
     for _, cat in ipairs(ARMOR_ORDER) do

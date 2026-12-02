@@ -65,9 +65,26 @@ def read_ext(path):
         items[cls] = (slot and slot.group(1), top and float(top.group(1)), xc and float(xc.group(1)))
     models = [m.lower() for m in re.findall(r'^            "([^"]+)",$', tail.split("\n        },")[0], re.M)]
     fits = {}
-    for cls, packed in re.findall(r'^            \["([^"]+)"\] = "([^"]*)",$', tail, re.M):
+    fit_items = tail.split("\n        items = {\n", 1)[1].split("\n        },", 1)[0] if "\n        items = {\n" in tail else tail
+    for cls, packed in re.findall(r'^            \["([^"]+)"\] = "([^"]*)",$', fit_items, re.M):
         fits[cls] = {m: [float(x) for x in e.split()] for m, e in zip(models, packed.split("|")) if e}
     return key, items, fits
+
+
+def read_bones(path):
+    """An extension's items bent with the body -> {class: (reference code, {pm: code})} (bonefit.py codes:
+    fits.bones, one per playermodel in the fits' models order; fits.bones_ref elsewhere)."""
+    text = Path(path).read_text(encoding="utf-8")
+    head, _, tail = text.partition("\n    fits = {\n")
+    models = [m.lower() for m in re.findall(r'^            "([^"]+)",$', tail.split("\n        },")[0], re.M)]
+    packed = re.search(r'^        bones = "([^"]*)",$', tail, re.M)
+    ref = re.search(r'^        bones_ref = "([^"]*)",$', tail, re.M)
+    codes = {m: c for m, c in zip(models, packed.group(1).split("|")) if c} if packed else {}
+    out = {}
+    for blk in re.split(r"\n        \{ class = ", head)[1:]:
+        if re.search(r"^          bend = true,$", blk, re.M):
+            out[re.match(r'"([^"]+)"', blk).group(1)] = (ref and ref.group(1), codes)
+    return out
 
 
 def gear_of(key, cls):
@@ -325,8 +342,10 @@ def refit(packs, jobs, logs):
             lst = logs / f"{p}_bodies.txt"
             bodies(files[p], lst)
             log = open(logs / f"{p}.log", "w", encoding="utf-8")
+            # (each pack fits its bodies in several processes: the cores shared between the packs running)
+            per = str(max(1, ((os.cpu_count() or 2) - 2) // max(1, jobs)))
             running[p] = (subprocess.Popen([sys.executable, str(Path(__file__).with_name("modelgear_pack.py")), p,
-                                            str(lst), str(files[p])], stdout=log, stderr=subprocess.STDOUT,
+                                            str(lst), str(files[p]), "--jobs", per], stdout=log, stderr=subprocess.STDOUT,
                                            cwd=str(Path(__file__).parent)), log)
         for p, (proc, log) in list(running.items()):
             if proc.poll() is not None:

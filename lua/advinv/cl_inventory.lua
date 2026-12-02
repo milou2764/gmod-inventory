@@ -572,8 +572,25 @@ local function makeGearSlot(panel, target, cat, x, y, w, h)
         draw.RoundedBox(0, 0, 0, pw, ph, COL.slotFill)
         drawSlotFrame(pw, ph)
         if not IsValid(self.content) then
-            -- emplacement vide : son nom
-            draw.SimpleText(SLOT_LABELS[cat], "AdvInvSmall", pw / 2, ph / 2, COL.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            -- emplacement vide : son nom, sur deux lignes s'il ne tient pas ("Máscara / de gas")
+            local label = SLOT_LABELS[cat]
+            surface.SetFont("AdvInvSmall")
+            local tw, th = surface.GetTextSize(label)
+            local a, b
+            if tw > pw - S(10) then
+                local best
+                for i in string.gmatch(label, "()%s") do
+                    local l, r = string.sub(label, 1, i - 1), string.sub(label, i + 1)
+                    local w = math.max(surface.GetTextSize(l), (surface.GetTextSize(r)))
+                    if not best or w < best then best, a, b = w, l, r end
+                end
+            end
+            if a then
+                draw.SimpleText(a, "AdvInvSmall", pw / 2, ph / 2 - th / 2, COL.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+                draw.SimpleText(b, "AdvInvSmall", pw / 2, ph / 2 + th / 2, COL.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            else
+                draw.SimpleText(label, "AdvInvSmall", pw / 2, ph / 2, COL.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            end
         end
     end
     slot:SetTooltip(SLOT_LABELS[cat])
@@ -732,11 +749,18 @@ local function updateHeldWeapon(pmodel, target)
     end
 end
 
+-- Paper doll: the character in the middle, each slot beside the part of the body it covers (head gear at
+-- the top, the vest at the chest, then the arms and the legs), five a side.
+local DOLL_SLOT, DOLL_GAP = 86, 11
+local DOLL_LEFT, DOLL_RIGHT = 25, 625 - DOLL_SLOT
+local function dollRow(k) return 25 + (k - 1) * (DOLL_SLOT + DOLL_GAP) end
+local DOLL_PREVIEW = { DOLL_LEFT + DOLL_SLOT + 12, 25, DOLL_RIGHT - 12 - (DOLL_LEFT + DOLL_SLOT + 12), 470 }
+
 local function makePreview(panel, target)
     local pmodel = vgui.Create("AdvInvAdjustableModelPanel", panel)
     pmodel:SetModel(target:GetModel())
-    pmodel:SetPos(25, 25)
-    pmodel:SetSize(325, 470)
+    pmodel:SetPos(DOLL_PREVIEW[1], DOLL_PREVIEW[2])
+    pmodel:SetSize(DOLL_PREVIEW[3], DOLL_PREVIEW[4])
     local ent = pmodel.Entity
     -- (whose preview it is, from the start: its gear, made before it is first drawn, takes that
     -- player's look of a piece, as Z-City's variants: sh_zcity.lua)
@@ -763,11 +787,10 @@ local function makePreview(panel, target)
         if e:GetSkin() ~= target:GetSkin() then e:SetSkin(target:GetSkin()) end
     end
     updateHeldWeapon(pmodel, target)
-    -- his upper body, where the gear is, stays in the window whichever side he shows, the weapon in his
-    -- hands too; the camera stays put and he turns when dragged (cl_vgui.lua)
+    -- all of him, head to feet (gear goes down to the legs), stays in the window whichever side he shows,
+    -- the weapon in his hands too; the camera stays put and he turns when dragged (cl_vgui.lua)
     pmodel.advinvAutoFit = true
     pmodel.advinvTurntable = true
-    pmodel.advinvFitUpper = true
     pmodel.advinvFitBottom = 0.09 -- the wallet bar covers the bottom of the window
     pmodel.advinvFitMinDist = 24
     pmodel.advinvFitExtra = function(add)
@@ -804,10 +827,11 @@ end
 ---------------------------------------------------------------- panneau du joueur
 
 local GEAR_LAYOUT = {
-    { "NVGs", 375, 25 }, { "Helmet", 500, 25 },
-    { "Radio", 375, 150 }, { "Gasmask", 500, 150 },
-    { "Rucksack", 375, 275 }, { "Vest", 500, 275 },
-    { "Uniform", 375, 400 },
+    { "Helmet", DOLL_LEFT, dollRow(1) }, { "NVGs", DOLL_RIGHT, dollRow(1) },
+    { "Gasmask", DOLL_LEFT, dollRow(2) }, { "Radio", DOLL_RIGHT, dollRow(2) },
+    { "Vest", DOLL_LEFT, dollRow(3) }, { "Rucksack", DOLL_RIGHT, dollRow(3) },
+    { "Arms", DOLL_LEFT, dollRow(4) }, { "Uniform", DOLL_RIGHT, dollRow(4) },
+    { "Legs", DOLL_LEFT, dollRow(5) },
 }
 local WEAPON_LAYOUT = {
     { "PrimaryWep", 25, 515, 350, 100 },
@@ -837,7 +861,7 @@ function AdvInv.OpenPlyInvPanel(target, mode)
         draw.RoundedBox(2, 0, 0, w, h, COL.bg)
         if other and IsValid(target) then
             local key = admin and "admin_view_title" or search and "search_view_title" or "body_of"
-            draw.SimpleText(I.L(key, I.HolderName(target)), "AdvInvText", S(25), S(14), COL.accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+            draw.SimpleText(I.L(key, I.HolderName(target)), "AdvInvText", S(DOLL_PREVIEW[1]), S(14), COL.accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
         end
     end
     addCloseReceiver(panel)
@@ -846,7 +870,7 @@ function AdvInv.OpenPlyInvPanel(target, mode)
 
     panel.slots = {}
     for _, conf in ipairs(GEAR_LAYOUT) do
-        panel.slots[conf[1]] = makeGearSlot(panel, target, conf[1], conf[2], conf[3], 100, 100)
+        panel.slots[conf[1]] = makeGearSlot(panel, target, conf[1], conf[2], conf[3], DOLL_SLOT, DOLL_SLOT)
     end
     for _, conf in ipairs(WEAPON_LAYOUT) do
         panel.slots[conf[1]] = makeGearSlot(panel, target, conf[1], conf[2], conf[3], conf[4], conf[5])
@@ -854,8 +878,8 @@ function AdvInv.OpenPlyInvPanel(target, mode)
 
     -- charge totale (et ralentissement si l'option est activée)
     local loadInfo = vgui.Create("DPanel", panel)
-    loadInfo:SetPos(S(500), S(400))
-    loadInfo:SetSize(S(125), S(100))
+    loadInfo:SetPos(S(DOLL_RIGHT), S(dollRow(5)))
+    loadInfo:SetSize(S(DOLL_SLOT), S(DOLL_SLOT))
     loadInfo.Paint = function(_, w, h)
         draw.RoundedBox(0, 0, 0, w, h, COL.slotFill)
         draw.SimpleText(I.L("load"), "AdvInvSmall", w / 2, h * 0.25, COL.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
@@ -871,19 +895,20 @@ function AdvInv.OpenPlyInvPanel(target, mode)
     -- crafting (sh_craft.lua)
     if target == LocalPlayer() and not other and #I.Recipes > 0 and I.CraftingEnabled() then
         local craft = vgui.Create("DButton", panel)
-        craft:SetPos(S(25), S(418))
+        craft:SetPos(S(DOLL_PREVIEW[1]), S(418))
         craft:SetSize(S(150), S(36))
         craft:SetText(I.L("craft_title"))
         craft:SetIcon("icon16/wrench.png")
         themeButton(craft)
         craft.DoClick = function() I.OpenCrafting() end
+        if IsValid(panel.pmodel) then panel.pmodel.advinvFitBottom = 0.17 end -- (it covers the preview's bottom too)
     end
 
     -- DarkRP: wallet and "Drop money"
     if target == LocalPlayer() and not other and target.getDarkRPVar then
         local money = vgui.Create("DPanel", panel)
-        money:SetPos(S(25), S(462))
-        money:SetSize(S(330), S(38))
+        money:SetPos(S(DOLL_PREVIEW[1]), S(457))
+        money:SetSize(S(DOLL_PREVIEW[3]), S(38))
         money.Paint = function(_, w, h)
             draw.RoundedBox(4, 0, 0, w, h, COL.slotFill)
             local wallet = target:getDarkRPVar("money") or 0

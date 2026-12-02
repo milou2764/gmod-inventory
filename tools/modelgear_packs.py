@@ -53,6 +53,37 @@ def _csssf_items(side, colour_en, colour_fr):
          "mass": 50, "armor": 90, "load": 30, "show": vest + [("mags", "mags"), ("gear", "gear"), ("lowr_gear", "lowr_gear")], "rigged": True},
     ]
 
+# Marine Combat Armors (Fallout 4) by Kuma96 (1478903778): a male and a female playermodel, the whole
+# armour in six bodyparts (helmet, torso, each arm, each leg) over a wetsuit. Each cut is its own pack
+# (its armour is shaped to its own body). No arm or leg slot: the arm and leg pieces come with the torso
+# as the full armour ("limbs": bonemerged, each limb bone corrected for each playermodel).
+MCA_M = "models/kuma96/marinecombatarmor_male/marinecombatarmor_male_pm.mdl"
+MCA_F = "models/kuma96/marinecombatarmor_female/marinecombatarmor_female_pm.mdl"
+MCA = "advinv_milou_fo4mca_"
+
+
+def _mca_items(cut, cut_en, cut_fr):
+    torso = [("Torso", "objects/mca_torso")]
+    arms = [("Right Arm", "objects/mca_rarm"), ("Left Arm", "objects/mca_larm")]
+    legs = [("Right Leg", "objects/mca_rleg"), ("Left Leg", "objects/mca_lleg")]
+    return [
+        # closed: its own mask, goggles and ear pieces (no gas mask, night vision or headset under it)
+        {"class": f"{MCA}{cut}_helmet", "slot": "Helmet", "name": (f"Marine combat helmet ({cut_en})", f"Casque de combat de marine ({cut_fr})"),
+         "mass": 16, "armor": 75, "show": [("Helmet", "objects/mca_helmet")], "blocks_slots": ["Gasmask", "NVGs", "Radio"]},
+        # bent with the body (bonefit.py): a rigid copy of this cuirass, shaped around the thin wetsuit
+        # marine, sank into deep chests (G-Man's front plate inside his suit)
+        {"class": f"{MCA}{cut}_chest", "slot": "Vest", "name": (f"Marine combat armour chest piece ({cut_en})",
+                                                                   f"Plastron d'armure de combat de marine ({cut_fr})"),
+         "mass": 45, "armor": 90, "show": torso, "bend": True},
+        # the arm and leg pieces in their own slots (both sides: one item), bent the same way
+        {"class": f"{MCA}{cut}_arms", "slot": "Arms", "name": (f"Marine combat armour arm guards ({cut_en})",
+                                                                 f"Brassards d'armure de combat de marine ({cut_fr})"),
+         "mass": 12, "armor": 80, "show": arms, "bend": True},
+        {"class": f"{MCA}{cut}_legs", "slot": "Legs", "name": (f"Marine combat armour leg guards ({cut_en})",
+                                                                 f"Jambières d'armure de combat de marine ({cut_fr})"),
+         "mass": 18, "armor": 80, "show": legs, "bend": True},
+    ]
+
 
 PACKS = {
     "ww1_french": {
@@ -399,5 +430,23 @@ PACKS = {
         "category": ("Inventory: CSS special forces gear", "Inventaire : équipement des forces spéciales CSS"),
         "models": [CSS_SWAT],
         "items": _csssf_items("swat", "black", "noir"),
+    },
+    "fo4_marine_m": {
+        "key": "fo4_marine_m",
+        "title": "Marine Combat Armor (Fallout 4, male)",
+        "wid": "1478903778",
+        "author": "milou2764 (gear of the Marine Combat Armor playermodels by Kuma96)",
+        "category": ("Inventory: Fallout 4 marine armour", "Inventaire : armure de marine Fallout 4"),
+        "models": [MCA_M],
+        "items": _mca_items("m", "male cut", "coupe homme"),
+    },
+    "fo4_marine_f": {
+        "key": "fo4_marine_f",
+        "title": "Marine Combat Armor (Fallout 4, female)",
+        "wid": "1478903778",
+        "author": "milou2764 (gear of the Marine Combat Armor playermodels by Kuma96)",
+        "category": ("Inventory: Fallout 4 marine armour", "Inventaire : armure de marine Fallout 4"),
+        "models": [MCA_F],
+        "items": _mca_items("f", "female cut", "coupe femme"),
     },
 }

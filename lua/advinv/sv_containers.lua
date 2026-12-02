@@ -936,6 +936,13 @@ function I.Equip(ply, item, contents)
 
     local t = I.EntTable(item.id)
     if t and t.CanBeEquipped and not t:CanBeEquipped(ply) then return false end
+    -- a worn item covering this slot's place (ENT.BlocksSlots: a closed helmet, no gas mask under it),
+    -- and this item over gear already worn where it covers
+    local cover = I.CoverConflict(ply, cat, item.id)
+    if cover then return false, I.L("msg_remove_first", SLOT_NAMES[cover] or cover) end
+    -- nor over gear of a covered slot built into the playermodel (its own mask under a closed helmet)
+    local built = I.CoversBuiltInGear(ply, item.id)
+    if built then return false, I.L(I.GearBuiltInMessages[built] or "msg_headgear_on_headgear") end
     local carryOK, carryWhy = I.CarryGearCheck(ply, item.id, cat) -- a backpack over a rifle carried on the back...
     if not carryOK then return false, carryWhy end
     if cat == "Uniform" then
@@ -1128,7 +1135,8 @@ function I.Use(ply, ent)
         end
         return
     end
-    if info.cat and AdvInv.GearCat[info.cat] and slotID(ply, info.cat) <= 1 then
+    -- (a slot taken, or covered by worn gear: picked up as any item)
+    if info.cat and AdvInv.GearCat[info.cat] and slotID(ply, info.cat) <= 1 and not I.CoverConflict(ply, info.cat, item.id) then
         local ok, why = I.Equip(ply, item, ent.AdvInvContents)
         if ok then
             I.TakeFromGround(ent, 1)

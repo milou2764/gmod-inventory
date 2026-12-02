@@ -28,6 +28,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import vest_check as vc  # noqa: E402  (sets MDL_EXTRA_DIRS when empty, before mdl_render is read)
 import anim0  # noqa: E402
+import bonefit  # noqa: E402
 import mdl_render as mr  # noqa: E402
 import modelgear_pack as mg  # noqa: E402
 import mount_check  # noqa: E402
@@ -37,15 +38,20 @@ from modelgear_packs import PACKS  # noqa: E402
 SCLERA = (232, 226, 220)
 
 
+BENDS = {}  # {class: (reference code, {playermodel: code})}: items bent with the body (bonefit.py)
+
+
 def all_items():
     """{class: (pack key, slot, stretch_top, depth_center, rigged, {playermodel: fit numbers})} of every extension."""
     out = {}
     for key, path in vc.ext_files().items():
+        BENDS.update(vc.read_bones(path))
         text = Path(path).read_text(encoding="utf-8")
         _k, items, fits = vc.read_ext(path)
         for cls, (slot, top, xc) in items.items():
             blk = re.search(rf'class = "{re.escape(cls)}",(?:(?!\n        \{{ class = ).)*', text, re.S).group(0)
-            out[cls] = (key, slot, top, xc, "rigged = true" in blk, fits.get(cls, {}))
+            # (rigged or bent with the body: bonemerged)
+            out[cls] = (key, slot, top, xc, "rigged = true" in blk or "bend = true" in blk, fits.get(cls, {}))
     return out
 
 
@@ -199,9 +205,11 @@ def body_mesh(model, arms_down=True):
 
 # ---------------------------------------------------------------- items
 
-def bonemerged(gear_key, cls, bones):
+def bonemerged(gear_key, cls, bones, corr=None):
     """A rigged item's mesh bonemerged on a body (bones: {name: posed world matrix}): every bone of the item
-    takes the body's bone of the same name (cl_gear.lua: EF_BONEMERGE); only the item's own triangles."""
+    takes the body's bone of the same name (cl_gear.lua: EF_BONEMERGE); only the item's own triangles.
+    corr ({bone short name: matrix}, bonefit.py): an item bent with the body, each of those bones drawn at
+    W C and every other one moved as its nearest corrected ancestor (cl_gear.lua, applyBoneFit)."""
     pack = PACKS[gear_key]
     draw = pack["models"][0]
     gear = vc.gear_of(gear_key, cls)  # (its triangles and their vertices, renumbered)
@@ -228,19 +236,27 @@ def bonemerged(gear_key, cls, bones):
         else:
             W = rest[k]
         worlds.append(W)
-    K = np.array([worlds[k] @ np.linalg.inv(ib[k]["world"]) for k in range(len(ib))])
+    D = bonefit.deltas(ib, worlds, corr) if corr else [np.eye(4)] * len(ib)
+    K = np.array([D[k] @ worlds[k] @ np.linalg.inv(ib[k]["world"]) for k in range(len(ib))])
     B, Wt = mount_check.vertex_weights(draw)
     h = np.c_[pos, np.ones(len(pos))]
     P, N = np.zeros_like(pos), np.zeros_like(nrm)
     for j in range(3):
         Kj = K[B[:, j]]
         P += Wt[:, j, None] * np.einsum("nij,nj->ni", Kj, h)[:, :3]
-        N += Wt[:, j, None] * np.einsum("nij,nj->ni", Kj[:, :3, :3], nrm)
+        N += Wt[:, j, None] * np.einsum("nij,nj->ni", np.linalg.inv(Kj[:, :3, :3]).transpose(0, 2, 1), nrm)
     N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
     used = sorted({t[k] for t in keep for k in range(3)})
     new = {v: n for n, v in enumerate(used)}
     del gear
     return P[used], N[used], uv[used], [(new[a], new[b], new[c], t) for a, b, c, t in keep], mats
+
+
+def bend_of(cls, model):
+    """The bone corrections of a bending item on a playermodel (its own code, else the reference one)."""
+    ref, codes = BENDS[cls]
+    code = codes.get(model.lower()) or ref
+    return bonefit.decode(code) if code else {}
 
 
 def placed(gear, top, xc, n, Tt):
@@ -288,7 +304,7 @@ def subject(s, items, cam_dir):
     for cls in s.get("items", []):
         key, slot, top, xc, rigged, fits = items[cls]
         if rigged:
-            meshes.append(bonemerged(key, cls, bones))
+            meshes.append(bonemerged(key, cls, bones, bend_of(cls, model) if cls in BENDS else None))
             continue
         n = fits.get(model.lower())
         if not n:

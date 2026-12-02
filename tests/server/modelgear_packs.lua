@@ -27,6 +27,20 @@ for _, pack in ipairs(I.ModelGearPacks or {}) do
             bad(cls .. ": not registered")
         end
         if t and t.AdvInvAvailable ~= here then bad(cls .. ": available " .. tostring(t.AdvInvAvailable)) end
+        -- bent with the body (it.bend): bonemerged (no rigid place), its bones' corrections decoded for a
+        -- citizen (his own or the reference one), real matrices, not all identity
+        if it.bend then
+            r.bend = (r.bend or 0) + 1
+            local fit = I.BoneFit(cls, CIT)
+            local n, ok = 0, true
+            for name, m in pairs(fit or {}) do
+                n = n + 1
+                if not (ismatrix(m) and table.HasValue(I.BONE_FIT_BONES, name)) then ok = false end
+            end
+            if not (fit and n > 0 and ok) then bad(cls .. ": no bone fit for a citizen (" .. n .. ")") end
+            if t and t.Attach then bad(cls .. ": bent but has a rigid place") end
+            if t and not t.BendFit then bad(cls .. ": ENT.BendFit missing") end
+        end
         if here and t then
             -- on the ground
             n = n + 1

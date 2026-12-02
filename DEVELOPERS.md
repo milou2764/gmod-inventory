@@ -387,20 +387,56 @@ addon is redistributed; without it the items aren't available (not spawnable, ne
   straps folded away), and pieces with nothing between them are drawn pushed together (`pieces`:
   clip planes); `stored_cut` (a fraction of the item's height) keeps only what is below it on the
   ground (a chest rig's shoulder straps cut away).
-- Slots: `Helmet`, `Vest`, `Rucksack`, and the head-worn `Gasmask`, `NVGs`, `Radio` (the headset),
+- Slots: `Helmet`, `Vest`, `Rucksack`, `Arms` and `Legs` (bend or rigged items only: they follow the
+  limbs), and the head-worn `Gasmask`, `NVGs`, `Radio` (the headset),
   fitted by the skull like helmets. `lift` raises head gear on the other playermodels (units of its
   own head, scaled with the wearer's): the Civil War kepis, worn over the eyes on their own models,
   have their brim on the forehead elsewhere; `drop` lowers torso gear the same way (the PAVN
   backpack, which its own soldier wears low on the back). `rigged` bonemerges the item on its wearer instead of a
   rigid copy on a bone: each part follows its own bone (a drop-leg holster, leg pouches: the thighs),
   without a per-playermodel fit.
+- `bend`: the item is bonemerged like a `rigged` one, and each bone it is skinned to is corrected per
+  playermodel (the Fallout 4 marine armour: a rigid copy of its cuirass, shaped around the thin
+  wetsuit marine, sank into deep chests; its arm and leg pieces bend with the limbs). Bonemerged as it
+  is, gear made for another skeleton sits wrong (its bones run elsewhere inside the body, the body is
+  thinner or thicker), so `tools/bonefit.py` measures both bodies in their bind pose: a limb bone's
+  piece is moved onto the wearer's limb, each side grown or shrunk by how much further his limb sticks
+  out there (over the whole segment, and at the bent joint's end, knee or elbow, standing and crouched;
+  at most 2.5 units past the source's limb, plus 0.25; the source body's own extent is the lever: the
+  piece's inside goes from its surface to the wearer's; up to 1.8 times, a slim marine's plates over a
+  citizen's thick jeans: 2.2 flung a bulky body's shoulder flaps out like wings), its length
+  following the bone; both bodies are measured on points over their
+  triangles, not their vertices only (a low-poly armoured chest has a dozen vertices: its front was missed); a spine bone's gear covers a band of torso heights (from
+  the pelvis to the neck, as a fraction), mapped onto the wearer's band, each side front to back
+  standing off his body as it stood off the source's (the shift blended with the height, a band up to
+  the neck anchored on the head at its top: a collar behind the helmet), side to side centred and widened
+  as much as the wearer's torso is wider than the source's at the belly and the chest (one factor for the
+  whole torso, up to 1.5, never narrower: a padded jacket or a big belly showed round the marine's plate). Each
+  correction is a bone-space matrix C (the bone drawn at M * C), and every bone without one moves as
+  its nearest corrected ancestor does (a hand as its forearm, a clavicle as the spine), so the mesh
+  doesn't tear. Stored per pack as 15 bones x 12 bytes (a byte per term, 128 the identity: scales 1/100 per step, shears
+  1/250, shifts 1/10 unit) in base64 per playermodel (`fits.bones`,
+  `fits.bones_ref` for a playermodel without one); the game corrects the item's bones in
+  `BuildBonePositions` (`AdvInv.BoneFit`, cl_gear.lua) wherever it is drawn (worn, previews, bodies).
+  Its inventory icon is framed by `bone_box` (each bone's extent in that bone's space, written for
+  `rigged` and `bend` items), placed by the bones as drawn on the icon's reference body.
+- `blocks_slots`: slots the item covers (`["Gasmask", "NVGs", "Radio"]` on the closed marine helmet):
+  `ENT.BlocksSlots`, refused under it and it refused over them (`I.Equip`, `I.SlotCoveredBy`). A helmet
+  covering the gas mask's slot is a closed one: on each playermodel it is moved forward until the face
+  stays 0.25 units behind its front (`face_push`, at most 2 units: sized by the skull, the marine's visor sat
+  as close to a citizen's nose as to the marine's flat face, and the nose came through).
+- Bent vests get `carry_back`, how far they stand off their own soldier's back over the shoulder blades
+  (as `tools/vest_back.py` measures the compatible vests): `ENT.CarryBackThickness`, where slung
+  weapons rest (cl_carry.lua).
+  A bent item gets no rigid fit and no vest check.
 - Gear on a material the body also uses (the Vietnam soldiers' suspenders are painted on the
   uniform's texture): hiding the body would hide it. The pack marks those looks (`shared`), and the
   game reads their triangles from the installed model (`util.GetModelMeshes`: the item's bodygroups
   minus the gearless ones, on a hidden material) and draws them as a mesh where the model is drawn
   (worn, on the ground, in icons; `I.SharedPartsMesh`, `I.DrawSharedParts`). Nothing is shipped.
 
-`tools/modelgear_pack.py <pack>` makes the extension's Lua from a pack in `tools/modelgear_packs.py`
+`tools/modelgear_pack.py <pack> [--jobs N]` (the bodies fitted in N processes, all cores but two by default;
+`vest_check.py refit` shares them between the packs it runs) makes the extension's Lua from a pack in `tools/modelgear_packs.py`
 (the playermodels, the bodygroup choices of each item, its stats; `stored` for a different look on
 the ground). Bodyparts and submodels are named by the start of their name, else its end, else a part
 of it (models of one pack may prefix them: `VN3_Headgear_Pith02`, `male_01_helmet1.smd`). The tool
@@ -820,6 +856,9 @@ game's models from its VPK files):
 | `carry_sheets.py`, `fit_sheets.py` | contact sheets to check them |
 | `mount_check.py` | renders worn items on playermodels, without the game |
 | `bodyfit.py`, `bodyfit_lua.py` | torso measurements of playermodels (`cl_bodyfit_data.lua`) |
+| `bonefit.py` | an extension item bent with the body: each bone's correction per playermodel, spine and limbs (`modelgear_pack.py` option `bend`) |
+| `anims.py` | a model posed by any of its sequences (from the models it includes too, `.ani` blocks, sections) |
+| `gui_render/render_gui.py <scenario.lua> <out.png> [--crop x,y,w,h]` | the inventory window without the game: GMod's own Derma and AIS's client Lua run in LuaJIT on an engine stand-in, models drawn with `mdl_render`; the scenario sets the local player up (NW vars, items) and opens the window |
 | `weapon_check.py`, `mdl_render.py`, `studio.py`, `vpk.py`, `anim0.py`, `refbody.py` | model reading and rendering |
 | `vest_back.py` | how thick each compatible vest is on the back, where slung weapons rest (`cl_vest_back.lua`) |
 | `workshop.py` | Workshop items through Garry's Mod's Steamworks DLL: animated (GIF) icon, description, screenshots, required items, visibility (what `gmpublish` can't do) |

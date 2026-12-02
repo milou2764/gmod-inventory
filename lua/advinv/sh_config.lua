@@ -61,6 +61,8 @@ AdvInv.GearCat = {
     ["Vest"] = true,
     ["Radio"] = true, -- casque audio / radio
     ["Uniform"] = true, -- tenue : fixe la capacité des poches (enregistrée avec le contenu de l'inventaire)
+    ["Arms"] = true, -- arm guards (both arms: one item)
+    ["Legs"] = true, -- leg guards (both legs: one item)
 }
 
 -- Catégories équipées sans modèle affiché sur le joueur (la tenue ne change pas le playermodel).
@@ -77,6 +79,8 @@ AdvInv.CategoryID = {
     RocketLauncher = 7,
     Radio = 8, -- envoyé sur 4 bits : 15 au maximum
     Uniform = 9,
+    Arms = 10,
+    Legs = 11,
 }
 AdvInv.IDCategory = {}
 for cat,id in pairs(AdvInv.CategoryID) do
